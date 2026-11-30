@@ -1,0 +1,20 @@
+# the user's own files - never part of the repository or a release
+settings.json
+bridge_projects.json
+data/
+.venv/
+venv/
+
+# Python leftovers
+__pycache__/
+*.py[cod]
+*.log
+
+# editors and operating systems
+.vscode/
+.idea/
+*.swp
+*~
+.DS_Store
+Thumbs.db
+desktop.ini

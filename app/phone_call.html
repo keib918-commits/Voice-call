@@ -1,0 +1,622 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0e0e10">
+<meta name="color-scheme" content="dark">
+<title>비서</title>
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" type="image/png" href="/icon-192.png">
+<style>
+  /* Phone call page served by phone_bridge.py. Hand-written CSS - no CDN, no web fonts, icons inline.
+     First screen: title, connection state, animation, project and model pickers, 통화 시작. During a call the
+     pickers fold away and the call record appears under the pinned top part. */
+  :root { --bg:#0e0e10; --low:#1b1b1d; --mid:#201f21; --high:#2a2a2c; --top:#353437; --ink:#e5e1e4; --var:#e0c0b1; --outline:#a78b7d; --outline2:#584236;
+          --primary:#ffb68e; --orange:#ff7a1a; --fixed:#ffdbca; --second:#ffb86b; --second-fixed:#ffdcbc; --on-orange:#5e2700; --r:12px;
+          --sub:#a78b7d; --amber:#ffb86b; --line:#2a2a2c; --panel:#1b1b1d; --hot:#ffdbca; --deep:#c2500a; }   /* second row: names the older rules still use */
+  :root { color-scheme: dark; accent-color: var(--orange); }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  ::selection { background: var(--deep); color: var(--fixed); }
+  html, body { margin: 0; overflow-x: clip; }
+  body { background: var(--bg); color: var(--ink); font-family: "Pretendard", "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+         font-size: 14px; line-height: 1.6; word-break: keep-all; overflow-wrap: break-word; min-height: 100vh; min-height: 100svh; display: flex; flex-direction: column;
+         padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); overscroll-behavior: none; }
+  svg.ic { width: 1em; height: 1em; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--orange); box-shadow: 0 0 8px var(--orange); flex: none; }
+  .lbl { font-size: 11px; line-height: 14px; font-weight: 600; color: var(--var); }
+  .bar { height: 40px; padding: 0 20px; display: flex; align-items: center; gap: 8px; }
+  .bar > span + span { font-size: 12px; line-height: 16px; font-weight: 500; letter-spacing: .06em; text-transform: uppercase; }
+  /* stays at the top while the record scrolls under it */
+  #top { position: sticky; top: 0; z-index: 5; background: var(--bg); padding-bottom: 4px; }
+  #top > .title, #top > .chamber { margin-left: 20px; margin-right: 20px; }
+  #top > #hang { width: calc(100% - 40px); margin: 12px 20px 8px; }
+  body.incall #top { box-shadow: 0 10px 14px -10px rgba(0, 0, 0, .7); }
+  body.incall .actions { margin-top: 4px; }
+  /* call history and settings: full-screen views over the call page; history is read from the PC */
+  .pillbtn { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border-radius: 999px; background: rgba(42, 42, 44, .8); color: var(--var); font-size: 12px; line-height: 16px; font-weight: 600; white-space: nowrap; }
+  #histbtn { margin-left: auto; }
+  .pillbtn svg.ic { font-size: 16px; }
+  .pillbtn:active { background: var(--top); color: var(--ink); }
+  .sheet { display: none; position: fixed; inset: 0; z-index: 20; background: var(--bg); flex-direction: column;
+           padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  .sheet.show { display: flex; }
+  /* settings form */
+  #setbody { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 20px 24px; display: flex; flex-direction: column; gap: 12px; }
+  .field { background: var(--low); border-radius: var(--r); padding: 14px; display: flex; flex-direction: column; gap: 8px; border: 0; margin: 0; }
+  .field legend { float: left; width: 100%; padding: 0; }
+  .langs { display: flex; gap: 8px; }
+  .langs label { flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; border-radius: 10px; background: var(--mid); font-size: 15px; font-weight: 600; cursor: pointer; }
+  .langs label:has(input:checked) { background: rgba(255, 122, 26, .20); color: var(--fixed); box-shadow: inset 0 0 0 1px rgba(255, 122, 26, .6); }
+  .field input[type=text] { font: inherit; font-size: 16px; min-height: 48px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--high); background: var(--mid); color: var(--ink); width: 100%; }
+  .field input[type=text]:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+  .setnote { margin: 0; font-size: 12px; line-height: 1.5; color: var(--var); }
+  #setmsg { min-height: 20px; margin: 0; font-size: 13px; line-height: 1.5; color: var(--fixed); text-align: center; }
+  .hh { display: flex; align-items: center; gap: 8px; min-height: 56px; padding: 4px 12px 4px 20px; }
+  .hh i { width: 6px; height: 14px; border-radius: 999px; background: var(--orange); }
+  .hh b { flex: 1; min-width: 0; font-size: 20px; line-height: 28px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .hh button { min-height: 44px; padding: 0 14px; border-radius: 999px; background: var(--high); color: var(--fixed); font-size: 13px; font-weight: 600; }
+  .hh button:active { background: var(--top); }
+  #histbody { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 20px 24px; display: flex; flex-direction: column; gap: 8px; scrollbar-width: none; }
+  #histbody::-webkit-scrollbar { display: none; }
+  .hrow { flex: none; display: block; width: 100%; text-align: left; background: var(--low); border-radius: var(--r); padding: 12px 14px; color: var(--ink); }
+  .hrow:active { background: var(--mid); }
+  .hrow .m { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; font-size: 11px; line-height: 14px; font-weight: 600; color: var(--outline); font-variant-numeric: tabular-nums; }
+  .hrow .m .tag { padding: 2px 6px; border-radius: 4px; background: rgba(255, 122, 26, .20); color: var(--primary); }
+  .hrow .m span:last-child { margin-left: auto; }
+  .hrow p { margin: 0; font-size: 14px; line-height: 1.5; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+  main { flex: 1; display: flex; flex-direction: column; padding: 0 20px 16px; }
+  .title { display: flex; align-items: center; gap: 8px; padding: 4px 0 8px; }
+  h1 { font-size: 20px; line-height: 28px; font-weight: 500; margin: 0; }
+  .sep { width: 4px; height: 4px; border-radius: 50%; background: rgba(88, 66, 54, .6); }
+  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px; border-radius: 999px; background: rgba(42, 42, 44, .8); min-width: 0; }
+  #netpill .dot { background: var(--outline2); box-shadow: none; }
+  #netpill.on .dot { background: var(--orange); box-shadow: 0 0 6px var(--orange); animation: pulse 2s ease-in-out infinite; }
+  #net { font-size: 11px; line-height: 14px; font-weight: 500; color: var(--var); }
+  @keyframes pulse { 50% { opacity: .45; } }
+  @media (prefers-reduced-motion: reduce) { #netpill.on .dot { animation: none; } }
+  /* the chamber holds the animation, the state pill and the state track */
+  .chamber { border-radius: var(--r); overflow: hidden; display: flex; flex-direction: column; align-items: center; padding: 4px 0 8px; box-shadow: inset 0 2px 4px rgba(0, 0, 0, .06); }
+  #sphere { display: block; width: 100%; height: clamp(160px, 27vh, 260px); height: clamp(160px, 27svh, 260px); }
+  .statepill { display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px; border-radius: 999px; background: rgba(42, 42, 44, .9); max-width: 100%; transition: background-color .2s ease-out; }
+  .statepill .dot { width: 8px; height: 8px; }
+  #state { font-size: 12px; line-height: 16px; font-weight: 600; color: var(--ink); text-align: center; }
+  .statepill:has(#state.listen), .statepill:has(#state.speak) { background: rgba(255, 122, 26, .20); }
+  .track { display: flex; align-items: center; justify-content: center; gap: 6px; padding-top: 8px; }
+  .track span { padding: 2px 8px; border-radius: 999px; font-size: 11px; line-height: 14px; font-weight: 600; background: var(--mid); color: rgba(224, 192, 177, .7); transition: background-color .2s ease-out, color .2s ease-out; }
+  .track span.on { background: var(--high); color: var(--fixed); }
+  /* pickers: two cards */
+  #setup { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; }
+  .card { position: relative; background: var(--low); border-radius: var(--r); padding: 14px; box-shadow: 0 1px 2px rgba(0, 0, 0, .05); }
+  .card label { display: block; }
+  .card select { font: inherit; font-size: 14px; line-height: 22px; font-weight: 600; width: 100%; min-height: 44px; margin: -8px 0 -12px; padding: 12px 28px 6px 0; border: 0; background: transparent; color: var(--ink);
+                 appearance: none; -webkit-appearance: none; text-overflow: ellipsis; }
+  .card select:focus-visible { outline: 2px solid var(--primary); outline-offset: 4px; border-radius: 6px; }
+  #model { color: var(--fixed); }
+  .card > svg.ic { position: absolute; right: 14px; top: 26px; font-size: 20px; color: var(--outline); pointer-events: none; }
+  .hint { margin: 14px 0 0; padding: 6px 10px; border-radius: 8px; background: rgba(42, 42, 44, .4); display: flex; align-items: center; gap: 8px; font-size: 12px; line-height: 1.5; color: var(--var); }
+  .hint svg.ic { font-size: 15px; color: var(--orange); }
+  /* actions */
+  .actions { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; }
+  button { font: inherit; border: 0; touch-action: manipulation; cursor: pointer; }
+  button:disabled { opacity: .45; }
+  button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+  .cta { position: relative; width: 100%; height: 54px; border-radius: var(--r); background: var(--high); color: var(--ink); display: flex; align-items: center; justify-content: center; gap: 10px; overflow: hidden;
+         box-shadow: 0 4px 6px -1px rgba(0, 0, 0, .1), 0 2px 4px -2px rgba(0, 0, 0, .1); }
+  .cta::before { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(255, 122, 26, .20), rgba(255, 182, 142, .10), rgba(255, 122, 26, .20)); opacity: .8; }
+  .cta .mic { position: relative; width: 32px; height: 32px; border-radius: 50%; background: var(--orange); color: var(--on-orange); display: flex; align-items: center; justify-content: center; font-size: 20px; box-shadow: 0 0 12px rgba(255, 122, 26, .4); }
+  .cta .mic svg.ic { stroke-width: 2; }
+  .cta > span:last-child { position: relative; font-size: 20px; line-height: 28px; font-weight: 600; color: var(--fixed); }
+  #hang { display: none; }
+  #hang .mic { background: transparent; color: var(--primary); box-shadow: inset 0 0 0 1px rgba(255, 122, 26, .6); }
+  #hang::before { opacity: .35; }
+  @media (prefers-reduced-motion: no-preference) { .cta { transition: transform .2s ease-out, opacity .2s ease-out; } .cta:active:not(:disabled) { transform: scale(.98); } }
+  /* transcript: hidden on the first screen, shown from the moment a call starts (or anything is written to it) */
+  #logwrap { display: none; flex: 1; flex-direction: column; margin-top: 24px; min-height: 0; }
+  #logwrap.show { display: flex; }
+  .loghead { display: flex; align-items: center; justify-content: space-between; padding-bottom: 8px; }
+  .loghead div { display: flex; align-items: center; gap: 8px; }
+  .loghead i { width: 6px; height: 14px; border-radius: 999px; background: var(--orange); }
+  .loghead b { font-size: 20px; line-height: 28px; font-weight: 600; }
+  .loghead span { font-size: 11px; line-height: 14px; font-weight: 600; color: var(--var); }
+  #log { flex: 1; min-height: 200px; display: flex; flex-direction: column; gap: 8px; background: var(--bg); border-radius: var(--r); padding: 12px;
+         box-shadow: inset 0 2px 4px rgba(0, 0, 0, .06); scrollbar-width: none; }
+  #log::-webkit-scrollbar { display: none; }
+  #log:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+  .ln { position: relative; background: var(--low); border-radius: 8px; padding: 12px; overflow: hidden; flex: none; }
+  .ln .hd { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
+  .ln .tag { padding: 2px 6px; border-radius: 4px; background: var(--top); color: var(--var); font-size: 11px; line-height: 14px; font-weight: 600; }
+  .ln .role { font-size: 12px; line-height: 18px; font-weight: 500; color: var(--outline); }
+  .ln time { margin-left: auto; font-size: 11px; line-height: 14px; font-weight: 600; color: var(--outline); font-variant-numeric: tabular-nums; }
+  .ln p { margin: 0; font-size: 14px; line-height: 1.6; color: var(--ink); overflow-wrap: anywhere; }
+  .ln.ai { background: var(--mid); padding-left: 14px; }
+  .ln.ai::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--orange); }
+  .ln.ai .tag { background: rgba(255, 122, 26, .20); color: var(--primary); }
+  .ln.ai .role { color: rgba(255, 182, 142, .8); }
+  .ln.work { background: rgba(42, 42, 44, .6); }
+  .ln.work .hd { margin-bottom: 8px; gap: 8px; }
+  .ln.work .hd i { width: 6px; height: 6px; border-radius: 2px; background: var(--second); }
+  .ln.work .hd b { font-size: 12px; line-height: 16px; font-weight: 600; color: var(--second-fixed); }
+  .ln.work p { font-size: 13px; line-height: 1.55; white-space: pre-wrap; }
+  .note { flex: none; font-size: 12px; line-height: 1.5; color: var(--outline); text-align: center; padding: 2px 8px; }
+  .note.tool { display: flex; align-items: center; gap: 8px; text-align: left; padding: 6px 12px; background: rgba(27, 27, 29, .7); border-radius: 6px; font-size: 11px; line-height: 14px; font-weight: 600; color: var(--var); }   /* the draft used a monospace face here; Korean falls apart in it */
+  .note.tool svg.ic { font-size: 15px; color: var(--outline); }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></symbol>
+  <symbol id="i-end" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-unfold" viewBox="0 0 24 24"><path d="M8 9l4-4 4 4M8 15l4 4 4-4"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.8v.2"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M8 7h12M8 12h12M8 17h12M4 7h.01M4 12h.01M4 17h.01"/></symbol>
+  <symbol id="i-term" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="15" rx="2"/><path d="M7 10l3 2.5L7 15M12.5 15H17"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/></symbol>
+</defs></svg>
+<!-- Every visible text comes from the string tables in the script (data-t = text, data-tl = aria-label), in the
+     language set on the PC; the text written here is only what shows before the script runs. -->
+<div id="top">
+  <div class="bar"><span class="dot"></span><span data-t="bar">Call Session</span><button id="histbtn" class="pillbtn" type="button"><svg class="ic"><use href="#i-list"/></svg><span data-t="history">통화 기록</span></button><button id="setbtn" class="pillbtn" type="button" data-tl="settings_aria"><svg class="ic"><use href="#i-gear"/></svg><span data-t="settings">설정</span></button></div>
+  <div class="title"><h1 id="apptitle">비서</h1><span class="sep"></span><div class="pill" id="netpill"><span class="dot"></span><span id="net" data-t="connecting">연결 중</span></div></div>
+  <div class="chamber">
+    <canvas id="sphere" aria-hidden="true"></canvas>
+    <div class="statepill"><span class="dot"></span><span id="state" data-t="state_idle">통화 대기</span></div>
+    <div class="track" id="track" aria-hidden="true"><span data-s="idle" class="on" data-t="track_idle">대기</span><span data-s="listen" data-t="track_listen">듣는 중</span><span data-s="think" data-t="track_think">생각 중</span><span data-s="speak" data-t="track_speak">말하는 중</span></div>
+  </div>
+  <button id="hang" class="cta" type="button"><span class="mic"><svg class="ic"><use href="#i-end"/></svg></span><span data-t="hang">끊기</span></button>
+</div>
+<main>
+  <div id="setup">
+    <div class="card"><label><span class="lbl" data-t="lbl_project">프로젝트</span><select id="project"></select></label><svg class="ic"><use href="#i-unfold"/></svg></div>
+    <div class="card"><label><span class="lbl" data-t="lbl_model">일을 맡을 주 모델</span><select id="model"></select></label><svg class="ic"><use href="#i-down"/></svg>
+      <p class="hint"><svg class="ic"><use href="#i-info"/></svg><span data-t="hint_model">통화 응대는 항상 가벼운 모델이 맡습니다</span></p></div>
+  </div>
+  <div class="actions">
+    <button id="start" class="cta" type="button"><span class="mic"><svg class="ic"><use href="#i-mic"/></svg></span><span id="startlabel" data-t="start">통화 시작</span></button>
+  </div>
+  <section id="logwrap" data-tl="log_title">
+    <div class="loghead"><div><i></i><b data-t="log_title">통화 기록</b></div><span data-t="log_live">실시간 동기화</span></div>
+    <div id="log" role="log" aria-live="polite"></div>
+  </section>
+</main>
+<div id="hist" class="sheet" role="dialog" data-tl="history">
+  <div class="hh"><i></i><b id="histtitle" data-t="history">통화 기록</b><button id="histback" type="button" data-t="hist_list">목록</button><button id="histclose" type="button" data-t="close">닫기</button></div>
+  <div id="histbody"></div>
+</div>
+<div id="sett" class="sheet" role="dialog" data-tl="set_title">
+  <div class="hh"><i></i><b data-t="set_title">설정</b><button id="setclose" type="button" data-t="close">닫기</button></div>
+  <form id="setbody" autocomplete="off" novalidate>
+    <fieldset class="field"><legend class="lbl" data-t="set_lang">언어</legend>
+      <div class="langs"><label><input type="radio" name="language" value="ko">한국어</label><label><input type="radio" name="language" value="en">English</label></div></fieldset>
+    <label class="field"><span class="lbl" data-t="set_name">비서 이름</span><input type="text" id="setname" maxlength="20"></label>
+    <label class="field"><span class="lbl" data-t="set_address">나를 부르는 호칭</span><input type="text" id="settitle" maxlength="20"></label>
+    <p class="setnote" data-t="set_note"></p>
+    <p id="setmsg" role="status" aria-live="polite"></p>
+    <button id="setsave" class="cta" type="submit"><span class="mic"><svg class="ic"><use href="#i-gear"/></svg></span><span data-t="set_save">저장</span></button>
+  </form>
+</div>
+<script>
+/* names and language from the PC's settings.json; the bridge puts them in when it serves this page */
+const VC = Object.assign({ lang: 'ko', assistant: '', user: '', wake: '', title: '' }, /*__VC_PAGE_SETTINGS__*/null || {});
+/* every text of this page, in both languages (the same keys in both tables) */
+const I18N = {
+  ko: {
+    bar: '통화 세션', history: '통화 기록', settings: '설정', settings_aria: '설정 (Settings)', connecting: '연결 중', pc_on: 'PC 연결됨',
+    net_lost: '끊김 · 다시 연결 중', net_replaced: '다른 탭에서 열림', state_idle: '통화 대기',
+    track_idle: '대기', track_listen: '듣는 중', track_think: '생각 중', track_speak: '말하는 중', hang: '끊기',
+    lbl_project: '프로젝트', lbl_model: '일을 맡을 주 모델', hint_model: '통화 응대는 항상 가벼운 모델이 맡습니다',
+    start: '통화 시작', reconnect: '통화 다시 연결', log_title: '통화 기록', log_live: '실시간 동기화', hist_list: '목록', close: '닫기',
+    loading: '불러오는 중', hist_load_fail: 'PC에서 기록을 불러오지 못했습니다.', hist_empty: '아직 통화 기록이 없습니다.',
+    hist_phone: '폰', hist_pc: 'PC', hist_lines: '{n}줄', hist_item_fail: '이 통화의 기록을 불러오지 못했습니다.',
+    hist_when: '{M}월 {d}일 {h}:{m}', work: '작업 기록', role_user: '사용자', role_ai: 'AI',
+    in_call_reconnect: '통화 중 · 다시 연결을 눌러 주십시오', in_call: '통화 중', listening: '듣는 중', listening_go: '듣는 중 · 말씀하십시오',
+    hearing: '듣고 있습니다', thinking: '생각하는 중', speaking: '말하는 중', replaced: '다른 탭에서 통화 화면이 열렸습니다',
+    standby_wake: '대기 중 · "{w}"{q} 부르십시오', standby: '대기 중', ended: '통화가 끝났습니다.',
+    mic_fail: '마이크를 켤 수 없습니다. 브라우저에서 마이크 권한을 허용해 주십시오.',
+    no_pc: 'PC에 연결되지 않았습니다. Tailscale이 켜져 있는지 확인해 주십시오.',
+    no_projects: '프로젝트 목록이 비어 있습니다. PC의 bridge_projects.json을 확인해 주십시오.',
+    set_title: '설정', set_lang: '언어', set_name: '비서 이름', set_address: '나를 부르는 호칭', set_save: '저장', set_saving: '저장 중',
+    set_note: '언어를 바꾸면 화면 글, 목소리, 음성 인식, 말하는 문구가 함께 바뀝니다. 다른 설정(목소리 키 등)은 PC의 settings.json에서만 바꿉니다.',
+    set_saved: '저장했습니다. 화면을 다시 불러옵니다.', set_err_in_call: '통화 중에는 바꿀 수 없습니다. 먼저 통화를 끊어 주십시오.',
+    set_err_name: '비서 이름은 1~20자로, 줄바꿈 없이 입력해 주십시오.', set_err_title: '호칭은 1~20자로, 줄바꿈 없이 입력해 주십시오.',
+    set_err_lang: '언어를 골라 주십시오.', set_err_forbidden: '이 화면에서는 저장할 수 없습니다(허용되지 않은 접속).',
+    set_err_other: '저장하지 못했습니다. PC의 data 폴더에 있는 voice-call-bridge.log를 확인해 주십시오.', set_err_net: 'PC에 연결되지 않았습니다.',
+  },
+  en: {
+    bar: 'Call Session', history: 'Call history', settings: 'Settings', settings_aria: 'Settings (설정)', connecting: 'Connecting', pc_on: 'PC connected',
+    net_lost: 'Disconnected · reconnecting', net_replaced: 'Opened in another tab', state_idle: 'Ready',
+    track_idle: 'Idle', track_listen: 'Listening', track_think: 'Thinking', track_speak: 'Speaking', hang: 'Hang up',
+    lbl_project: 'Project', lbl_model: 'Model that does the work', hint_model: 'The talking is always handled by a light model',
+    start: 'Start call', reconnect: 'Reconnect call', log_title: 'Call record', log_live: 'Live', hist_list: 'List', close: 'Close',
+    loading: 'Loading', hist_load_fail: 'Could not load the call history from the PC.', hist_empty: 'No calls yet.',
+    hist_phone: 'Phone', hist_pc: 'PC', hist_lines: '{n} lines', hist_item_fail: 'Could not load this call.',
+    hist_when: '{mon} {d}, {h}:{m}', work: 'Work log', role_user: 'User', role_ai: 'AI',
+    in_call_reconnect: 'Call on · tap Reconnect', in_call: 'In call', listening: 'Listening', listening_go: 'Listening · go ahead',
+    hearing: 'Hearing you', thinking: 'Thinking', speaking: 'Speaking', replaced: 'The call page was opened in another tab',
+    standby_wake: 'Standing by · say "{w}"', standby: 'Standing by', ended: 'The call has ended.',
+    mic_fail: 'The microphone could not be turned on. Allow microphone access for this page in the browser.',
+    no_pc: 'Not connected to the PC. Check that Tailscale is on.',
+    no_projects: 'The project list is empty. Check bridge_projects.json on the PC.',
+    set_title: 'Settings', set_lang: 'Language', set_name: 'Assistant name', set_address: 'How it addresses you', set_save: 'Save', set_saving: 'Saving',
+    set_note: 'Changing the language changes the screen text, the voice, speech recognition and the spoken phrases together. Other settings (voice keys and so on) are changed only in settings.json on the PC.',
+    set_saved: 'Saved. Reloading the page.', set_err_in_call: 'Settings cannot be changed during a call. Hang up first.',
+    set_err_name: 'Enter an assistant name of 1 to 20 characters, on one line.', set_err_title: 'Enter a form of address of 1 to 20 characters, on one line.',
+    set_err_lang: 'Choose a language.', set_err_forbidden: 'Saving is not allowed from here.',
+    set_err_other: 'Could not save. Check voice-call-bridge.log in the data folder on the PC.', set_err_net: 'Not connected to the PC.',
+  },
+};
+const LANG = I18N[VC.lang] ? VC.lang : 'ko';
+function tr(k, v) { let s = I18N[LANG][k]; if (s === undefined) s = k; if (v) Object.keys(v).forEach(x => { s = s.split('{' + x + '}').join(v[x]); }); return s; }
+if (!VC.assistant) VC.assistant = LANG === 'en' ? 'Assistant' : '비서';
+if (!VC.user) VC.user = LANG === 'en' ? 'boss' : '대표님';
+if (!VC.title) VC.title = VC.assistant;
+document.documentElement.lang = LANG;
+document.title = VC.title;
+document.querySelectorAll('[data-t]').forEach(e => { e.textContent = tr(e.dataset.t); });
+document.querySelectorAll('[data-tl]').forEach(e => { e.setAttribute('aria-label', tr(e.dataset.tl)); });
+const $ = id => document.getElementById(id);
+$('apptitle').textContent = VC.title;
+let reconnectMode = false;
+let ws = null, ctx = null, stream = null, listening = false, inCall = false, audioReady = false, pendingPlay = null, wake = null,
+    playing = null, replaced = false, standby = false, outAn = null, micAn = null, vis = 'idle';
+
+function setState(cls, text) {
+  $('state').className = cls; $('state').textContent = text; track(cls);
+  vis = cls === 'speak' ? 'speaking' : cls === 'hear' ? 'hearing' : cls === 'listen' ? 'listening' : cls === 'think' ? 'thinking' : (standby ? 'standby' : 'idle');
+}
+function track(cls) {   // 대기 / 듣는 중 / 생각 중 / 말하는 중
+  const k = cls === 'speak' ? 'speak' : (cls === 'listen' || cls === 'hear') ? 'listen' : cls === 'think' ? 'think' : 'idle';
+  document.querySelectorAll('#track span').forEach(s => s.classList.toggle('on', s.dataset.s === k));
+}
+const ROLE = { user: [VC.user, tr('role_user')], ai: [VC.assistant, tr('role_ai')] };
+function clock() { const d = new Date(), p = n => String(n).padStart(2, '0'); return p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds()); }
+function mkLine(who, text, replay) {
+  const d = document.createElement('div'), el = (t, c, s) => { const e = document.createElement(t); if (c) e.className = c; if (s !== undefined) e.textContent = s; return e; };
+  if (who === 'note') { d.className = 'note'; d.textContent = text; }
+  else if (who === 'tool') { d.className = 'note tool'; d.innerHTML = '<svg class="ic"><use href="#i-term"/></svg>'; d.appendChild(el('span', '', '· ' + text)); }   // what the main session is doing
+  else if (who === 'work') { d.className = 'ln work'; const h = el('div', 'hd'); h.appendChild(el('i')); h.appendChild(el('b', '', tr('work'))); if (!replay) h.appendChild(el('time', '', clock())); d.appendChild(h); d.appendChild(el('p', '', text)); }   // what it wrote
+  else { const k = who === 'user' ? 'user' : 'ai'; d.className = 'ln ' + k; const h = el('div', 'hd'); h.appendChild(el('span', 'tag', ROLE[k][0])); h.appendChild(el('span', 'role', ROLE[k][1])); if (!replay) h.appendChild(el('time', '', clock())); d.appendChild(h); d.appendChild(el('p', '', text)); }
+  return d;
+}
+function line(who, text, replay) {
+  $('logwrap').classList.add('show');
+  $('log').appendChild(mkLine(who, text, replay)); const se = document.scrollingElement || document.documentElement; if (inCall || se.scrollTop > 0) se.scrollTop = se.scrollHeight;   // follow the newest line
+}
+/* Call history: kept on the PC, one folder per call; the phone only reads it. */
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+function histWhen(id) { const m = /^(\d{4})-(\d\d)-(\d\d)_(\d\d)(\d\d)/.exec(id); return m ? tr('hist_when', { M: Number(m[2]), mon: MON[Number(m[2]) - 1], d: Number(m[3]), h: m[4], m: m[5] }) : id; }
+function histNote(t) { const d = document.createElement('div'); d.className = 'note'; d.textContent = t; return d; }
+async function histList() {
+  const b = $('histbody'); $('histtitle').textContent = tr('history'); $('histback').style.display = 'none'; b.innerHTML = ''; b.appendChild(histNote(tr('loading')));
+  let d; try { d = await (await fetch('/history')).json(); } catch (e) { b.innerHTML = ''; b.appendChild(histNote(tr('hist_load_fail'))); return; }
+  b.innerHTML = ''; if (!d.calls.length) { b.appendChild(histNote(tr('hist_empty'))); return; }
+  d.calls.forEach(c => { const r = document.createElement('button'); r.type = 'button'; r.className = 'hrow';
+    const m = document.createElement('div'); m.className = 'm';
+    [['', histWhen(c.id)], ['tag', c.project], ['', c.phone ? tr('hist_phone') : tr('hist_pc')], ['', tr('hist_lines', { n: c.lines })]].forEach(x => { const e = document.createElement('span'); if (x[0]) e.className = x[0]; e.textContent = x[1]; m.appendChild(e); });
+    const p = document.createElement('p'); p.textContent = c.preview; r.appendChild(m); r.appendChild(p); r.onclick = () => histItem(c); b.appendChild(r); });
+  b.scrollTop = 0;
+}
+async function histItem(c) {
+  const b = $('histbody'); $('histtitle').textContent = histWhen(c.id) + ' · ' + c.project; $('histback').style.display = ''; b.innerHTML = ''; b.appendChild(histNote(tr('loading')));
+  let d; try { d = await (await fetch('/history/item?p=' + encodeURIComponent(c.project) + '&id=' + encodeURIComponent(c.id))).json(); } catch (e) { d = null; }
+  b.innerHTML = ''; if (!d || !d.ok) { b.appendChild(histNote(tr('hist_item_fail'))); return; }
+  d.lines.forEach(l => b.appendChild(mkLine(l.who, l.text, true)));
+  if (d.work) b.appendChild(mkLine('work', d.work.trim(), true));
+  b.scrollTop = 0;
+}
+$('histbtn').onclick = () => { $('hist').classList.add('show'); histList(); };
+$('histback').onclick = histList;
+$('histclose').onclick = () => $('hist').classList.remove('show');
+/* Settings: language, assistant name, form of address - nothing else can be changed from the phone (no keys).
+   The PC checks the values, refuses while a call is on, writes settings.json, and the page reloads in the new language. */
+function setMsg(k) { $('setmsg').textContent = k ? tr(k) : ''; }
+$('setbtn').onclick = () => {
+  $('setbody').elements['language'].value = LANG; $('setname').value = VC.assistant; $('settitle').value = VC.user;
+  setMsg(inCall ? 'set_err_in_call' : ''); $('sett').classList.add('show');
+};
+$('setclose').onclick = () => $('sett').classList.remove('show');
+function okLabel(s) { const v = s.trim(), n = [...v].length; return n >= 1 && n <= 20 && !/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/.test(v); }
+$('setbody').onsubmit = async ev => {
+  ev.preventDefault();
+  const body = { language: $('setbody').elements['language'].value, assistant_name: $('setname').value.trim(), user_title: $('settitle').value.trim() };
+  if (body.language !== 'ko' && body.language !== 'en') { setMsg('set_err_lang'); return; }
+  if (!okLabel(body.assistant_name)) { setMsg('set_err_name'); return; }
+  if (!okLabel(body.user_title)) { setMsg('set_err_title'); return; }
+  $('setsave').disabled = true; setMsg('set_saving');
+  let r = null, d = null;
+  try { r = await fetch('/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); d = await r.json(); } catch (e) { d = null; }
+  $('setsave').disabled = false;
+  if (d && d.ok) { setMsg('set_saved'); setTimeout(() => location.reload(), 600); return; }
+  const err = d && d.error;
+  setMsg(!r ? 'set_err_net' : err === 'in_call' ? 'set_err_in_call' : err === 'bad_name' ? 'set_err_name' : err === 'bad_title' ? 'set_err_title'
+         : err === 'bad_language' ? 'set_err_lang' : err === 'forbidden' || r.status === 403 ? 'set_err_forbidden' : 'set_err_other');
+};
+function showCall(on) {
+  inCall = on; $('setup').style.display = on ? 'none' : ''; $('start').style.display = on ? 'none' : ''; $('hang').style.display = on ? 'flex' : 'none';
+  document.body.classList.toggle('incall', on);
+  if (on) $('logwrap').classList.add('show');   // the record appears under the buttons from the moment a call starts
+  if (!on) { $('start').disabled = false; reconnectMode = false; $('startlabel').textContent = tr('start'); }
+}
+
+/* ---------------------------------------------------------------- strands of light: the call animation
+     listening  the strands loosen and spread     thinking  they are drawn together into a few bundles
+     speaking   they fall into one grain and resonate with the voice     standby  the bundles turn slowly, dimmed
+   Drawn exactly as the PC call window does (transcript_viewer.pyw, class Strands), so both look the same: 1,700
+   points on orbits in 3D; light is accumulated in a small float buffer that decays (trails), a quarter-size blur is
+   added back (glow), the result is tone-mapped and scaled up onto the canvas. Keep the numbers in step with the
+   Python file when either changes. */
+const DBGVIS = new URLSearchParams(location.search).get('vis');
+const STR = (() => {
+  const n = 1700; let s = 3; const rnd = () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296;
+  const gauss = () => { let u = 0; for (let i = 0; i < 4; i++) u += rnd(); return (u - 2) * 1.2; };
+  const a0 = new Float32Array(n * 3), spread = new Float32Array(n * 3), k = new Uint8Array(n), r0 = new Float32Array(n), rk = new Float32Array(n),
+        phi = new Float32Array(n), w = new Float32Array(n), wk = new Float32Array(n), tw = new Float32Array(n), RK = [.98, .80, .62], WK = [.9, -1.15, 1.45];
+  for (let i = 0; i < n; i++) { let x = gauss(), y = gauss(), z = gauss(); const l = Math.hypot(x, y, z) || 1; a0[i * 3] = x / l; a0[i * 3 + 1] = y / l; a0[i * 3 + 2] = z / l;
+    k[i] = Math.floor(rnd() * 3); spread[i * 3] = gauss() * .035; spread[i * 3 + 1] = gauss() * .035; spread[i * 3 + 2] = gauss() * .035;
+    r0[i] = .60 + .42 * Math.pow(rnd(), .7); rk[i] = RK[k[i]] + gauss() * .018; phi[i] = rnd() * 6.2832; w[i] = (.55 + .5 * rnd()) * (rnd() < .5 ? 1 : -1); wk[i] = WK[k[i]]; tw[i] = rnd() * 6.2832; }
+  const lut = new Float32Array(1792); for (let i = 0; i < lut.length; i++) lut[i] = 1 - Math.exp(-(i / 256) * 2.6);   // tone curve
+  return { n, a0, spread, k, r0, rk, phi, w, wk, tw, lut, order: .4, level: 0, t: 0, yaw: 0, last: 0, bw: 0, bh: 0, acc: null, small: null, tmp: null, off: null, octx: null, img: null };
+})();
+const ORDER = { speaking: .97, thinking: .70, listening: .22, hearing: .06, standby: .55, idle: .45 };
+function loud(an) { if (!an) return 0; const b = new Uint8Array(an.fftSize); an.getByteTimeDomainData(b); let s = 0; for (let i = 0; i < b.length; i++) { const v = (b[i] - 128) / 128; s += v * v; } return Math.sqrt(s / b.length); }
+/* GPU renderer. A picture computed in a small buffer with every point rounded to a whole pixel and then stretched
+   onto a phone screen looks soft and blocky, and points step instead of glide. So the same design (motion, colours,
+   trails, glow, tone curve) is drawn with WebGL2 at the screen's own resolution with sub-pixel points:
+     accumulate (half-float texture, fades each frame = trails) -> exact 4x4 downsample -> gaussian blur (glow) -> tone curve.
+   The 2D drawing below stays as the fallback when WebGL2 or float render targets are missing. */
+const GLR = { ok: null, gl: null, lost: false, hooked: false, W: 0, H: 0, verts: new Float32Array(1700 * 5) };
+function glInit(cv) {
+  if (GLR.ok === false) return false;
+  if (GLR.gl) return !GLR.lost;
+  try {
+    const t = document.createElement('canvas').getContext('webgl2');
+    if (!t || !(t.getExtension('EXT_color_buffer_float') || t.getExtension('EXT_color_buffer_half_float'))) { GLR.ok = false; return false; }
+    { const x = t.createTexture(); t.bindTexture(t.TEXTURE_2D, x); t.texImage2D(t.TEXTURE_2D, 0, t.RGBA16F, 4, 4, 0, t.RGBA, t.HALF_FLOAT, null);   // tried on a throwaway canvas: once the real canvas holds a GL context it cannot go back to 2D
+      const fb = t.createFramebuffer(); t.bindFramebuffer(t.FRAMEBUFFER, fb); t.framebufferTexture2D(t.FRAMEBUFFER, t.COLOR_ATTACHMENT0, t.TEXTURE_2D, x, 0);
+      if (t.checkFramebufferStatus(t.FRAMEBUFFER) !== t.FRAMEBUFFER_COMPLETE) { GLR.ok = false; return false; } }
+    const gl = cv.getContext('webgl2', { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance' });
+    if (!gl) { GLR.ok = false; return false; }
+    gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float');
+    const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, '#version 300 es\nprecision highp float;\n' + src); gl.compileShader(s);
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
+    const prog = (vs, fs, attrs) => { const p = gl.createProgram(); gl.attachShader(p, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, fs));
+      attrs.forEach((a, i) => gl.bindAttribLocation(p, i, a)); gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+      const u = {}, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); for (let i = 0; i < n; i++) { const name = gl.getActiveUniform(p, i).name; u[name] = gl.getUniformLocation(p, name); } return { p, u }; };
+    const QUAD = 'in vec2 p; out vec2 uv; void main() { uv = p * .5 + .5; gl_Position = vec4(p, 0., 1.); }';
+    GLR.fade = prog(QUAD, 'in vec2 uv; uniform sampler2D t; uniform float k; out vec4 o; void main() { o = texture(t, uv) * k; }', ['p']);
+    GLR.pts = prog('in vec2 p; in vec3 c; uniform float size; out vec3 vc; void main() { vc = c; gl_Position = vec4(p, 0., 1.); gl_PointSize = size; }',
+      'in vec3 vc; uniform float size; uniform float inv; out vec4 o; void main() { vec2 d = (gl_PointCoord - .5) * size; o = vec4(vc * exp(-dot(d, d) * inv), 1.); }', ['p', 'c']);
+    GLR.down = prog(QUAD, 'in vec2 uv; uniform sampler2D t; uniform vec2 px; out vec4 o; void main() { o = .25 * (texture(t, uv + px * vec2(-1., -1.)) + texture(t, uv + px * vec2(1., -1.)) + texture(t, uv + px * vec2(-1., 1.)) + texture(t, uv + px * vec2(1., 1.))); }', ['p']);
+    GLR.blur = prog(QUAD, 'in vec2 uv; uniform sampler2D t; uniform vec2 d; out vec4 o; void main() { vec4 s = texture(t, uv); '
+      + 's += .8825 * (texture(t, uv + d) + texture(t, uv - d)); s += .6065 * (texture(t, uv + 2. * d) + texture(t, uv - 2. * d)); '
+      + 's += .3247 * (texture(t, uv + 3. * d) + texture(t, uv - 3. * d)); s += .1353 * (texture(t, uv + 4. * d) + texture(t, uv - 4. * d)); o = s / 4.898; }', ['p']);
+    GLR.comp = prog(QUAD, 'in vec2 uv; uniform sampler2D a; uniform sampler2D b; out vec4 o; '
+      + 'float h(vec2 q) { return fract(sin(dot(q, vec2(12.9898, 78.233))) * 43758.5453); } '
+      + 'uniform vec2 res; '
+      + 'void main() { vec3 v = texture(a, uv).rgb + 2.3 * texture(b, uv).rgb; vec3 m = 1. - exp(-2.6 * v); '
+      + 'vec2 q = (uv - .5) * 2. * vec2(res.x / res.y, 1.); '                                             // backdrop: a slight gradient behind the animation
+      + 'float t = .05 * clamp((uv.y - .5) / .5, 0., 1.) + .10 * exp(-dot(q, q) / .77); '                  // orange 5% fading down from the top + a 10% soft glow behind the figure
+      + 'vec3 bg = mix(vec3(14., 14., 16.) / 255., vec3(1., .478, .102), t); '
+      + 'o = vec4(bg + m * (1. - bg) + (h(gl_FragCoord.xy) - .5) / 255., 1.); }', ['p']);   // same tone curve and background as the 2D drawing, plus one level of dither against banding
+    GLR.quad = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, GLR.quad); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+    GLR.vbo = gl.createBuffer();
+    GLR.gl = gl; GLR.ok = true; GLR.lost = false; GLR.W = 0; GLR.tex = null;
+    if (!GLR.hooked) { GLR.hooked = true; cv.addEventListener('webglcontextlost', e => { e.preventDefault(); GLR.lost = true; });
+      cv.addEventListener('webglcontextrestored', () => { GLR.gl = null; GLR.lost = false; }); }
+    return true;
+  } catch (e) { console.warn('GL renderer off:', e); GLR.ok = false; return false; }
+}
+function glTargets(W, H) {
+  const gl = GLR.gl; if (GLR.W === W && GLR.H === H && GLR.tex) return;
+  (GLR.tex || []).forEach(t => { gl.deleteTexture(t.t); gl.deleteFramebuffer(t.f); });
+  const mk = (w, h) => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, w, h, 0, gl.RGBA, gl.HALF_FLOAT, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+    gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); return { t, f, w, h }; };
+  const qw = Math.max(8, W >> 2), qh = Math.max(8, H >> 2);
+  GLR.tex = [mk(W, H), mk(W, H), mk(qw, qh), mk(qw, qh)]; GLR.W = W; GLR.H = H;
+}
+function glPass(pr, target, tex0, tex1) {
+  const gl = GLR.gl; gl.bindFramebuffer(gl.FRAMEBUFFER, target ? target.f : null); gl.viewport(0, 0, target ? target.w : GLR.W, target ? target.h : GLR.H);
+  gl.useProgram(pr.p); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex0.t);
+  if (tex1) { gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, tex1.t); }
+  gl.bindBuffer(gl.ARRAY_BUFFER, GLR.quad); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); gl.disableVertexAttribArray(1);
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+}
+function draw(now) {
+  requestAnimationFrame(draw);
+  const O = STR, cv = $('sphere'), w = cv.clientWidth, h = cv.clientHeight;
+  if (!w || !h) return;
+  const useGL = glInit(cv); if (GLR.lost) return;
+  const dpr = Math.min(window.devicePixelRatio || 1, useGL ? 3 : 2);
+  if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+  // 2D fallback: the picture is computed in a small buffer (like the PC window's 460 x 330) and scaled up
+  const bw = useGL ? cv.width : Math.max(64, Math.floor(Math.min(w, 460) / 4) * 4), bh = useGL ? cv.height : Math.max(64, Math.floor(h * bw / w / 4) * 4);
+  if (!useGL && (O.bw !== bw || O.bh !== bh)) { O.bw = bw; O.bh = bh; O.acc = new Float32Array(bw * bh * 3); O.small = new Float32Array((bw / 4) * (bh / 4) * 3); O.tmp = new Float32Array(O.small.length);
+    O.off = document.createElement('canvas'); O.off.width = bw; O.off.height = bh; O.octx = O.off.getContext('2d'); O.img = O.octx.createImageData(bw, bh); }
+  const dt = Math.min(.08, (now - (O.last || now)) / 1000) || .016; O.last = now;
+  let drive = vis === 'speaking' ? Math.min(1, .10 + loud(outAn) * 4.5) : vis === 'hearing' ? Math.min(1, .32 + loud(micAn) * 7)
+            : vis === 'thinking' ? .22 : vis === 'listening' ? Math.min(.5, .12 + loud(micAn) * 5) : .04;
+  if (DBGVIS) { vis = DBGVIS; if (DBGVIS === 'speaking' || DBGVIS === 'hearing') drive = .3 + .7 * Math.abs(Math.sin(now / 420)); }   // design preview: ?vis=speaking
+  O.level += (drive - O.level) * (drive > O.level ? .5 : .12) * Math.min(1, dt / .044); const lv = O.level;
+  O.t += dt; const t = O.t;
+  O.order += ((ORDER[vis] === undefined ? .45 : ORDER[vis]) - O.order) * Math.min(1, dt * (vis === 'speaking' ? 2.4 : 1.1));
+  const q = O.order, qs = q * q * (3 - 2 * q);
+  const B = [[Math.sin(.21 * t) * .35, 1, Math.cos(.17 * t) * .35], [1, Math.sin(.19 * t + 1) * .45, Math.cos(.23 * t) * .45], [Math.cos(.15 * t + 2) * .5, Math.sin(.18 * t) * .5, 1]]
+    .map(v => { const l = Math.hypot(v[0], v[1], v[2]); return [v[0] / l, v[1] / l, v[2] / l]; });   // three bundle axes that precess slowly
+  const speed = ({ standby: .45, idle: .4, listening: .8, hearing: .9, thinking: 1.35 })[vis] || (1 + .8 * lv);
+  O.yaw += (.07 + .10 * lv) * dt;
+  const cyw = Math.cos(O.yaw), syw = Math.sin(O.yaw), pitch = .34 + .06 * Math.sin(.23 * t), cp = Math.cos(pitch), sp = Math.sin(pitch);
+  const acc = O.acc, decay = Math.exp(-dt / ((vis === 'standby' || vis === 'idle') ? .30 : .22)), gain0 = dt / .044;   // the PC window adds one frame about every 44 ms
+  if (!useGL) for (let i = 0; i < acc.length; i++) acc[i] *= decay;           // trails: older light fades
+  const cx = bw / 2, cy = bh / 2, R = Math.min(bw, bh) * .39, hearing = vis === 'hearing';
+  // GL: the same light per screen area as the reference picture (PC window, radius 129 px), drawn as a fine gaussian point
+  const f = R / 129, sigma = Math.max(.75, .5 * f), kGL = 1.45 * 2.52 * f * f / (6.2832 * sigma * sigma), V = GLR.verts;
+  const gain = useGL ? gain0 * kGL : gain0 * Math.pow(R / 129, 1.3);   // 2D: a smaller figure packs the same points into fewer pixels
+  let m = 0;
+  for (let i = 0; i < O.n; i++) {
+    const j = i * 3, b = B[O.k[i]];
+    let ax = O.a0[j] * (1 - qs) + (b[0] + O.spread[j]) * qs, ay = O.a0[j + 1] * (1 - qs) + (b[1] + O.spread[j + 1]) * qs, az = O.a0[j + 2] * (1 - qs) + (b[2] + O.spread[j + 2]) * qs;
+    let l = Math.hypot(ax, ay, az) || 1; ax /= l; ay /= l; az /= l;
+    let ux, uy, uz; if (Math.abs(ay) < .9) { ux = -az; uy = 0; uz = ax; } else { ux = 0; uy = az; uz = -ay; }   // axis x reference
+    l = Math.hypot(ux, uy, uz) || 1; ux /= l; uy /= l; uz /= l;
+    const vx = ay * uz - az * uy, vy = az * ux - ax * uz, vz = ax * uy - ay * ux;
+    const ph = (O.phi[i] += (O.w[i] * (1 - qs) + O.wk[i] * qs) * speed * dt), sw = Math.sin(5 * ph - 7 * t + O.k[i] * 2.1);
+    let r = (O.r0[i] * (1 - qs) + O.rk[i] * qs) * (1 + (.020 + .085 * lv) * sw * qs + .035 * (1 - qs) * Math.sin(1.1 * t + O.tw[i]));
+    if (hearing) r *= .96 + .05 * Math.sin(2.4 * t + O.tw[i]);
+    const c = Math.cos(ph), sn = Math.sin(ph), x = (c * ux + sn * vx) * r, y = (c * uy + sn * vy) * r, z = (c * uz + sn * vz) * r;
+    const x1 = x * cyw + z * syw, z1 = -x * syw + z * cyw, y2 = y * cp - z1 * sp, z2 = y * sp + z1 * cp, s = 3.3 / (3.3 + z2);
+    const d = Math.max(0, Math.min(1, (1.15 - z2) / 2.3)), crest = sw > 0 ? sw * sw * sw * qs : 0;
+    const inten = (.07 + .93 * Math.pow(d, 1.8)) * (.105 - .015 * qs + .11 * lv + .22 * crest * (.3 + lv)) * gain, heat = Math.min(1, .15 + .9 * crest * (.4 + lv) + .3 * lv);
+    const far = (1 - d) * .9, near = .1 + .9 * d;                                // orange -> amber with heat; far points fall back to deep orange
+    const cr = (.7608 * far + 1.0 * near) * inten, cg = (.3137 * far + (.4784 + .2431 * heat) * near) * inten, cb = (.0392 * far + (.1020 + .3176 * heat) * near) * inten;
+    if (useGL) { V[m++] = x1 * s * R / cx; V[m++] = y2 * s * R / cy; V[m++] = cr; V[m++] = cg; V[m++] = cb; continue; }   // exact position, no rounding
+    const px = Math.round(cx + x1 * s * R), py = Math.round(cy - y2 * s * R);
+    if (px < 3 || px > bw - 4 || py < 3 || py > bh - 4) continue;
+    const p = (py * bw + px) * 3, e = .38, row = bw * 3;
+    acc[p] += cr; acc[p + 1] += cg; acc[p + 2] += cb;
+    acc[p + 3] += cr * e; acc[p + 4] += cg * e; acc[p + 5] += cb * e; acc[p - 3] += cr * e; acc[p - 2] += cg * e; acc[p - 1] += cb * e;
+    acc[p + row] += cr * e; acc[p + row + 1] += cg * e; acc[p + row + 2] += cb * e; acc[p - row] += cr * e; acc[p - row + 1] += cg * e; acc[p - row + 2] += cb * e;
+  }
+  if (useGL) {
+    const gl = GLR.gl; glTargets(bw, bh); const T = GLR.tex, size = Math.max(3, Math.ceil(sigma * 6) + 1);
+    gl.disable(gl.BLEND); gl.useProgram(GLR.fade.p); gl.uniform1i(GLR.fade.u.t, 0); gl.uniform1f(GLR.fade.u.k, decay); glPass(GLR.fade, T[1], T[0]);   // older light fades
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.useProgram(GLR.pts.p); gl.uniform1f(GLR.pts.u.size, size); gl.uniform1f(GLR.pts.u.inv, 1 / (2 * sigma * sigma));
+    gl.bindBuffer(gl.ARRAY_BUFFER, GLR.vbo); gl.bufferData(gl.ARRAY_BUFFER, V.subarray(0, m), gl.DYNAMIC_DRAW);
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 20, 0); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 20, 8);
+    gl.drawArrays(gl.POINTS, 0, m / 5); gl.disable(gl.BLEND);
+    GLR.tex = [T[1], T[0], T[2], T[3]]; const A = T[1], Q1 = T[2], Q2 = T[3];
+    gl.useProgram(GLR.down.p); gl.uniform1i(GLR.down.u.t, 0); gl.uniform2f(GLR.down.u.px, 1 / bw, 1 / bh); glPass(GLR.down, Q1, A);     // glow: 4 x 4 average ...
+    const st = Math.max(.5, .95 * f / 2);                                                                                                 // ... then a blur as wide as the 2D drawing's
+    gl.useProgram(GLR.blur.p); gl.uniform1i(GLR.blur.u.t, 0); gl.uniform2f(GLR.blur.u.d, st / Q1.w, 0); glPass(GLR.blur, Q2, Q1);
+    gl.uniform2f(GLR.blur.u.d, 0, st / Q1.h); glPass(GLR.blur, Q1, Q2);
+    gl.useProgram(GLR.comp.p); gl.uniform1i(GLR.comp.u.a, 0); gl.uniform1i(GLR.comp.u.b, 1); gl.uniform2f(GLR.comp.u.res, bw, bh); glPass(GLR.comp, null, A, Q1);
+    return;
+  }
+  // glow: average 4 x 4 blocks, blur twice, add back
+  const sw4 = bw / 4, sh4 = bh / 4; let sm = O.small, tp = O.tmp;
+  for (let yy = 0; yy < sh4; yy++) for (let xx = 0; xx < sw4; xx++) { let a = 0, b2 = 0, c2 = 0; for (let dy = 0; dy < 4; dy++) { let p = ((yy * 4 + dy) * bw + xx * 4) * 3; for (let dx = 0; dx < 4; dx++, p += 3) { a += acc[p]; b2 += acc[p + 1]; c2 += acc[p + 2]; } }
+    const o = (yy * sw4 + xx) * 3; sm[o] = a / 16; sm[o + 1] = b2 / 16; sm[o + 2] = c2 / 16; }
+  for (let pass = 0; pass < 2; pass++) { for (let yy = 0; yy < sh4; yy++) { const yu = (yy + sh4 - 1) % sh4, yd = (yy + 1) % sh4; for (let xx = 0; xx < sw4; xx++) { const xl = (xx + sw4 - 1) % sw4, xr = (xx + 1) % sw4, o = (yy * sw4 + xx) * 3;
+        for (let ch = 0; ch < 3; ch++) tp[o + ch] = (sm[o + ch] + sm[(yu * sw4 + xx) * 3 + ch] + sm[(yd * sw4 + xx) * 3 + ch] + sm[(yy * sw4 + xl) * 3 + ch] + sm[(yy * sw4 + xr) * 3 + ch]) / 5; } } const sw_ = sm; sm = tp; tp = sw_; }
+  // tone curve and background, then scale up onto the canvas
+  const data = O.img.data, lut = O.lut, L = lut.length - 1;
+  for (let yy = 0, p = 0, o = 0; yy < bh; yy++) { const srow = (yy >> 2) * sw4; for (let xx = 0; xx < bw; xx++, p += 3, o += 4) { const sidx = (srow + (xx >> 2)) * 3;
+      let a = (acc[p] + sm[sidx] * 1.6) * 256, b2 = (acc[p + 1] + sm[sidx + 1] * 1.6) * 256, c2 = (acc[p + 2] + sm[sidx + 2] * 1.6) * 256;
+      a = lut[a > L ? L : a | 0]; b2 = lut[b2 > L ? L : b2 | 0]; c2 = lut[c2 > L ? L : c2 | 0];
+      data[o] = 14 + a * 241; data[o + 1] = 14 + b2 * 241; data[o + 2] = 16 + c2 * 239; data[o + 3] = 255; } }
+  O.octx.putImageData(O.img, 0, 0);
+  const g = cv.getContext('2d'); if (!g) return; g.setTransform(1, 0, 0, 1, 0, 0); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(O.off, 0, 0, cv.width, cv.height);
+}
+requestAnimationFrame(draw);
+
+/* ---------------------------------------------------------------- audio */
+const WORKLET = `
+class Cap extends AudioWorkletProcessor {
+  constructor() { super(); this.ratio = sampleRate / 16000; this.pos = 0; this.buf = []; }
+  process(inputs) {
+    const ch = inputs[0] && inputs[0][0];
+    if (!ch) return true;
+    let i = this.pos; const n = ch.length;
+    while (i < n) { const a = Math.floor(i), b = Math.min(a + 1, n - 1), f = i - a; let v = ch[a] * (1 - f) + ch[b] * f; if (v > 1) v = 1; else if (v < -1) v = -1; this.buf.push(v); i += this.ratio; }
+    this.pos = i - n;
+    if (this.buf.length >= 480) { const out = new Int16Array(this.buf.length); for (let k = 0; k < out.length; k++) out[k] = this.buf[k] * 32767; this.port.postMessage(out.buffer, [out.buffer]); this.buf = []; }
+    return true;
+  }
+}
+registerProcessor('cap', Cap);`;
+
+async function initAudio() {
+  if (audioReady) { if (ctx.state !== 'running') await ctx.resume(); return; }
+  ctx = new (window.AudioContext || window.webkitAudioContext)();
+  await ctx.resume();
+  stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+  await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET], { type: 'application/javascript' })));
+  const src = ctx.createMediaStreamSource(stream);
+  const node = new AudioWorkletNode(ctx, 'cap');
+  node.port.onmessage = e => { if (listening && ws && ws.readyState === 1) ws.send(e.data); };
+  const mute = ctx.createGain(); mute.gain.value = 0;
+  src.connect(node); node.connect(mute); mute.connect(ctx.destination);
+  micAn = ctx.createAnalyser(); micAn.fftSize = 512; src.connect(micAn);                     // loudness for the sphere only
+  outAn = ctx.createAnalyser(); outAn.fftSize = 512; outAn.connect(ctx.destination);        // the voice passes through it
+  audioReady = true;
+  try { if ('wakeLock' in navigator) wake = await navigator.wakeLock.request('screen'); } catch (e) {}
+}
+document.addEventListener('visibilitychange', async () => {
+  if (document.visibilityState === 'visible' && inCall) { try { if ('wakeLock' in navigator) wake = await navigator.wakeLock.request('screen'); } catch (e) {} if (ctx && ctx.state !== 'running') ctx.resume(); }
+});
+function stopAudio() {
+  listening = false;
+  if (playing) { try { playing.stop(); } catch (e) {} playing = null; }
+  if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+  if (ctx) { ctx.close(); ctx = null; }
+  audioReady = false; outAn = micAn = null;
+  if (wake) { try { wake.release(); } catch (e) {} wake = null; }
+}
+async function play(id, buf) {
+  const done = () => { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'played', id })); };
+  if (!audioReady) { done(); return; }
+  try {
+    const ab = await ctx.decodeAudioData(buf);
+    const s = ctx.createBufferSource(); s.buffer = ab; s.connect(outAn); playing = s;
+    s.onended = () => { playing = null; done(); };
+    s.start();
+  } catch (e) { done(); }
+}
+
+/* ---------------------------------------------------------------- connection */
+function quoteKo(w) { const c = w.charCodeAt(w.length - 1); return (c >= 0xAC00 && c <= 0xD7A3 && (c - 0xAC00) % 28) ? '이라고' : '라고'; }   // Korean quotation ending after the wake word
+const STANDBY_TEXT = VC.wake ? tr('standby_wake', { w: VC.wake, q: quoteKo(VC.wake) }) : tr('standby');
+function connect() {
+  ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
+  ws.binaryType = 'arraybuffer';
+  ws.onopen = () => { $('net').textContent = tr('pc_on'); $('netpill').classList.add('on'); };
+  ws.onclose = () => { listening = false; $('netpill').classList.remove('on'); if (replaced) { $('net').textContent = tr('net_replaced'); return; } $('net').textContent = tr('net_lost'); setTimeout(connect, 1500); };
+  ws.onmessage = ev => {
+    if (typeof ev.data !== 'string') { if (pendingPlay !== null) { const id = pendingPlay; pendingPlay = null; play(id, ev.data); } return; }
+    const m = JSON.parse(ev.data);
+    if (m.type === 'replaced') { replaced = true; stopAudio(); showCall(false); $('start').disabled = true; setState('', tr('replaced')); return; }
+    if (m.type === 'hello') {
+      $('log').innerHTML = ''; $('logwrap').classList.remove('show'); if (m.in_call || m.armed) (m.lines || []).forEach(l => line(l.who, l.text, true));
+      if (m.in_call) { showCall(true); if (!audioReady) { $('start').style.display = ''; $('hang').style.display = 'none'; $('start').disabled = false; reconnectMode = true; $('startlabel').textContent = tr('reconnect'); setState('', tr('in_call_reconnect')); } else setState(m.listening ? 'listen' : 'think', m.listening ? tr('listening') : tr('in_call')); }
+      else if (m.armed) { showCall(true); setState('think', tr('connecting')); }
+      else { standby = false; showCall(false); setState('', tr('state_idle')); }
+    }
+    else if (m.type === 'status') { line('note', m.text); if (!inCall) { showCall(true); } setState('think', m.text.split('.')[0]); }   // the PC sends these already in the page's language
+    else if (m.type === 'failed') { line('note', m.text); showCall(false); setState('', tr('state_idle')); stopAudio(); }
+    else if (m.type === 'connected') { showCall(true); if (!listening && !playing) setState('think', tr('thinking')); }
+    else if (m.type === 'play') { pendingPlay = m.id; listening = false; setState('speak', tr('speaking')); }
+    else if (m.type === 'standby') { standby = !!m.on; if (standby) setState('', STANDBY_TEXT); }
+    else if (m.type === 'listen') { listening = !!m.on; if (standby) setState('', STANDBY_TEXT); else setState(m.on ? 'listen' : 'think', m.on ? tr('listening_go') : tr('thinking')); }
+    else if (m.type === 'hearing') { if (!standby) { $('state').className = 'listen'; $('state').textContent = tr('hearing'); track('listen'); } vis = 'hearing'; }
+    else if (m.type === 'text') { line(m.who, m.text); }
+    else if (m.type === 'ended') { standby = false; line('note', tr('ended')); showCall(false); setState('', tr('state_idle')); stopAudio(); }
+  };
+}
+
+$('start').onclick = async () => {
+  $('start').disabled = true;
+  try { await initAudio(); } catch (e) { line('note', tr('mic_fail')); $('start').disabled = false; return; }
+  if (reconnectMode) { reconnectMode = false; showCall(true); setState('think', tr('in_call')); return; }
+  if (!ws || ws.readyState !== 1) { line('note', tr('no_pc')); $('start').disabled = false; return; }
+  if (!$('project').value || !$('model').value) { line('note', tr('no_projects')); $('start').disabled = false; return; }
+  localStorage.setItem('project', $('project').value); localStorage.setItem('model', $('model').value);
+  ws.send(JSON.stringify({ type: 'start', project: $('project').value, model: $('model').value }));
+  showCall(true); setState('think', tr('connecting'));
+};
+$('hang').onclick = () => { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'hangup' })); };
+
+fetch('/projects').then(r => r.json()).then(d => {
+  d.projects.forEach(p => { const o = document.createElement('option'); o.textContent = p; $('project').appendChild(o); });
+  d.models.forEach(m => { const o = document.createElement('option'); o.value = m.slug; o.textContent = m.name; $('model').appendChild(o); });
+  const sp = localStorage.getItem('project'), sm = localStorage.getItem('model');
+  if (sp) $('project').value = sp; if (sm) $('model').value = sm;
+  const q = new URLSearchParams(location.search);   // ?project=<name>&model=<slug> preselects (home-screen shortcuts)
+  if (q.get('project')) $('project').value = q.get('project'); if (q.get('model')) $('model').value = q.get('model');
+});
+connect();
+</script>
+</body>
+</html>

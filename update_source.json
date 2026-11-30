@@ -1,0 +1,4 @@
+{
+  "_help": "The GitHub repository the update command reads releases from, as OWNER/NAME. While it is the placeholder OWNER/NAME the update command does nothing. Updates never change this file.",
+  "repo": "keib918-commits/Voice-call"
+}

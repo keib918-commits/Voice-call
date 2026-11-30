@@ -1,0 +1,8 @@
+# voice-call - only for a PC with an NVIDIA graphics card (fast speech recognition on the GPU).
+# Windows and Linux only (macOS has no CUDA: the markers skip these there).
+# CUDA 12 libraries as pip packages (about 1 GB to download); they also need a recent NVIDIA driver.
+# Without them the program uses the CPU with a smaller recognition model.
+# These are NVIDIA's own licence (LicenseRef-NVIDIA-Proprietary), not open source - see THIRD_PARTY.md.
+nvidia-cublas-cu12==12.9.2.10 ; sys_platform == "win32" or sys_platform == "linux"
+nvidia-cudnn-cu12==9.28.1.4 ; sys_platform == "win32" or sys_platform == "linux"
+nvidia-cuda-nvrtc-cu12==12.9.86 ; sys_platform == "win32" or sys_platform == "linux"
