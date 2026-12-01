@@ -17,6 +17,7 @@ import io
 import json
 import logging
 import os
+import re
 import sys
 import time
 from pathlib import Path
@@ -152,6 +153,9 @@ def _play_wav(pcm: np.ndarray, rate: int) -> None:
 # playback endpoints from the registry (read only) every few seconds. If a speaker that was there at the start of
 # the call disappears, the voice is sent to the built-in speakers (settings: fallback_speaker), the call window
 # shows a warning, and the next tool result starts with a "[스피커 알림: ...]" note. settings: speaker_watch.
+# The same happens when Windows' default playback device is already a monitor as the call begins (the usual speaker
+# was not connected yet): _default_output_check looks at the default device at the start, every 20 s and before
+# speaking.
 def _render_endpoints() -> dict:
     """Playback endpoints connected right now (Windows only; {} on other systems: no speaker watch there)."""
     return vc_platform.render_endpoints(log)
@@ -159,6 +163,42 @@ def _render_endpoints() -> dict:
 
 def _is_laptop_speaker(name: str, cfg: dict) -> bool:
     return str(cfg.get("fallback_speaker", "Realtek")).lower() in name.lower()
+
+
+def _speaker_alert(cfg: dict, st: dict) -> str:
+    """The warning for the PC call window, in the configured language: a disconnected speaker first, otherwise a
+    monitor as the default output, otherwise none. (The [스피커 알림: ...] notes go to the call agent as tool-result
+    markers and stay fixed.)"""
+    lost = st.get("spk_lost") or {}
+    if lost:
+        return vc_settings.text(cfg, "speaker_alert", names=", ".join(lost.values()))
+    return vc_settings.text(cfg, "speaker_alert_default") if st.get("spk_bad_default") else ""
+
+
+def _default_output_check(cfg: dict) -> None:
+    """The speaker-drop watch only notices a speaker that disappears during a call. When the usual speaker is not
+    connected as the call begins, Windows may already have made a monitor without speakers the default playback
+    device, and the voice would go into it unheard. So: when the default device is one of the ignored outputs
+    (vc_platform.is_ignored_output), speak through the built-in speakers (fallback_speaker), show it in the call
+    window and tell the call agent; and say so again when the default is a speaker once more."""
+    st = _state()
+    st["spk_default_ts"] = time.time()
+    if not cfg.get("speaker_watch", True):
+        return
+    name = vc_platform.default_output_name(log)
+    bad = bool(name) and vc_platform.is_ignored_output(name)
+    if bad == bool(st.get("spk_bad_default")):
+        return
+    st["spk_bad_default"] = name if bad else ""
+    if bad:
+        st.setdefault("spk_notes", []).append(f"[스피커 알림: Windows 기본 출력이 모니터({name})입니다. 노트북 스피커로 말합니다] ")
+        log.warning("default output is %s: using the built-in speakers", name)
+    else:
+        st.setdefault("spk_notes", []).append("[스피커 알림: 기본 출력이 스피커로 돌아왔습니다] ")
+        log.info("default output is a speaker again: %s", name)
+    st["spk_alert"] = _speaker_alert(cfg, st)
+    st["ka_stale"] = True   # the keep-alive stream must be reopened on the device that plays now
+    _set_state()
 
 
 def _speaker_check(cfg: dict | None = None) -> None:
@@ -172,8 +212,12 @@ def _speaker_check(cfg: dict | None = None) -> None:
         return
     if "spk_base" not in st:
         st["spk_base"], st["spk_lost"], st["spk_notes"], st["spk_alert"] = dict(now), {}, [], ""
+        st["spk_bad_default"] = ""      # judged afresh for every call, so a new call is told again
         log.info("speakers at call start: %s", ", ".join(now.values()) or "none")
+        _default_output_check(cfg)
         return
+    if time.time() - st.get("spk_default_ts", 0) > 20:      # the default device can change without any speaker dropping
+        _default_output_check(cfg)
     base, lost = st["spk_base"], st["spk_lost"]
     changed = False
     for eid, name in list(base.items()):
@@ -191,10 +235,11 @@ def _speaker_check(cfg: dict | None = None) -> None:
     for eid, name in now.items():       # a speaker connected after the call began is watched from now on
         base.setdefault(eid, name)
     if changed:
+        _default_output_check(cfg)      # a speaker that dropped or came back usually moves the default device too
         st["ka_stale"] = True   # the keep-alive stream must be reopened on the speaker that is there now
         # shown in the PC call window, in the configured language (the [스피커 알림: ...] notes above go to the
         # call agent as tool-result markers and stay fixed)
-        st["spk_alert"] = vc_settings.text(cfg, "speaker_alert", names=", ".join(lost.values())) if lost else ""
+        st["spk_alert"] = _speaker_alert(cfg, st)
         _set_state()
 
 
@@ -405,8 +450,11 @@ async def speak(text: str, cfg: dict | None = None, phone: bool = False) -> str:
                 log.warning("phone playback failed for piece %d", i)
                 continue
         else:
+            if time.time() - _state().get("spk_default_ts", 0) > 20:     # where would Windows play this? (monitor = silence)
+                await asyncio.to_thread(_default_output_check, cfg)
             _set_state("speaking", t0=time.time() + 0.12, step=0.05, env=_envelope(pcm, rate))
-            if not (_state().get("spk_lost") and await asyncio.to_thread(_play_fallback, pcm, rate, cfg)):
+            if not ((_state().get("spk_lost") or _state().get("spk_bad_default"))
+                    and await asyncio.to_thread(_play_fallback, pcm, rate, cfg)):
                 await asyncio.to_thread(_play_wav, pcm, rate)
         played += pcm.size / rate
         ok = True
@@ -487,6 +535,13 @@ _HALLUCINATIONS = (
     "thanks for watching", "thank you for watching", "please subscribe", "subtitles by",
 )
 _SHORT_NOISE = ("감사합니다.", "감사합니다", "네.", "네", "thank you.", "thank you", "you", "you.", "bye.", "bye")
+# In room noise the recognizer also produces these stock phrases from sounds longer than the limits above. A text
+# that, without spaces and punctuation, is nothing but such phrases is noise however long the sound was.
+_STOCK_ONLY = re.compile(
+    r"^(?:감사합니다|고맙습니다|시청해주셔서감사합니다|다음영상에서만나요|구독과좋아요(?:부탁드립니다|눌러주세요)?|구독좋아요"
+    r"|한글자막\w*|자막제공\w*|MBC뉴스\w*"
+    r"|thankyou|thanksforwatching|thankyouforwatching|pleasesubscribe|subtitlesby\w*)+$", re.I)
+_SPACE_PUNCT = re.compile(r"[\s.,!?~…·\"'“”‘’\-]")
 
 
 def is_noise(text: str, seconds: float) -> bool:
@@ -495,6 +550,8 @@ def is_noise(text: str, seconds: float) -> bool:
         return True
     low = t.lower()
     if seconds < 4 and any(h.lower() in low for h in _HALLUCINATIONS):
+        return True
+    if _STOCK_ONLY.match(_SPACE_PUNCT.sub("", t)):
         return True
     return seconds < 1.2 and low in _SHORT_NOISE
 

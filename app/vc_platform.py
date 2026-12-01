@@ -155,7 +155,82 @@ def play_pcm(pcm, rate: int) -> None:
 # ----------------------------------------------------------------------------- speaker watch (Windows only)
 _MM_RENDER = r"SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Render"
 _SPK_IGNORE = ("NVIDIA", "Display Audio", "High Definition Audio Device", "Nahimic", "Hands-Free")
+_NAME_PROP = "{b3f8fa53-0004-438e-9003-51a46e139bfc},6"     # the device name in an endpoint's Properties key
 SPEAKER_WATCH_SUPPORTED = IS_WIN
+
+
+def is_ignored_output(name: str) -> bool:
+    """A playback device that is not a speaker for this purpose: monitors (graphics-card / display audio) and the
+    other outputs in _SPK_IGNORE."""
+    low = (name or "").lower()
+    return any(x.lower() in low for x in _SPK_IGNORE)
+
+
+def default_output_name(log=None) -> str:
+    """The name of the playback device Windows would use right now ("" on other systems and on any error).
+
+    Asked from Core Audio inside this process (ctypes, about 10 ms), the name then read from the registry (read
+    only). Deliberately no helper process (PowerShell or similar): one started from the MCP server hung for its
+    whole timeout, so audio queries stay in-process."""
+    if not IS_WIN:
+        return ""
+    try:
+        import ctypes
+        import winreg
+        from ctypes import wintypes
+
+        ole = ctypes.windll.ole32
+
+        class GUID(ctypes.Structure):
+            _fields_ = [("a", wintypes.DWORD), ("b", wintypes.WORD), ("c", wintypes.WORD), ("d", ctypes.c_ubyte * 8)]
+
+        def guid(text: str):
+            g = GUID()
+            ole.CLSIDFromString(ctypes.c_wchar_p(text), ctypes.byref(g))
+            return g
+
+        eid = ""
+        hr0 = ole.CoInitializeEx(None, 0)
+        try:
+            enum = ctypes.c_void_p()
+            # CLSID_MMDeviceEnumerator, CLSCTX_ALL, IID_IMMDeviceEnumerator
+            if ole.CoCreateInstance(ctypes.byref(guid("{BCDE0395-E52F-467C-8E3D-C4579291692E}")), None, 23,
+                                    ctypes.byref(guid("{A95664D2-9614-4F35-A746-DE8DB63617E6}")),
+                                    ctypes.byref(enum)) == 0 and enum:
+                vt = ctypes.cast(ctypes.cast(enum, ctypes.POINTER(ctypes.c_void_p))[0], ctypes.POINTER(ctypes.c_void_p))
+                release = ctypes.WINFUNCTYPE(ctypes.c_ulong, ctypes.c_void_p)
+                dev = ctypes.c_void_p()
+                # IMMDeviceEnumerator::GetDefaultAudioEndpoint(eRender, eConsole, &device)
+                get_default = ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_void_p, ctypes.c_int, ctypes.c_int,
+                                                 ctypes.POINTER(ctypes.c_void_p))(vt[4])
+                try:
+                    if get_default(enum, 0, 0, ctypes.byref(dev)) == 0 and dev:
+                        dvt = ctypes.cast(ctypes.cast(dev, ctypes.POINTER(ctypes.c_void_p))[0],
+                                          ctypes.POINTER(ctypes.c_void_p))
+                        pid = ctypes.c_wchar_p()
+                        # IMMDevice::GetId(&id)
+                        get_id = ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_void_p, ctypes.POINTER(ctypes.c_wchar_p))(dvt[5])
+                        try:
+                            if get_id(dev, ctypes.byref(pid)) == 0:
+                                eid = pid.value or ""
+                                ole.CoTaskMemFree(pid)
+                        finally:
+                            release(dvt[2])(dev)
+                finally:
+                    release(vt[2])(enum)
+        finally:
+            if hr0 in (0, 1):      # S_OK / S_FALSE: this call initialised COM on this thread
+                ole.CoUninitialize()
+        if not eid:
+            return ""
+        key = eid.split("}.")[-1] if "}." in eid else eid     # "{0.0.0.00000000}.{guid}" -> the registry key "{guid}"
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, _MM_RENDER + "\\" + key + r"\Properties", 0,
+                            winreg.KEY_READ | winreg.KEY_WOW64_64KEY) as k:
+            return str(winreg.QueryValueEx(k, _NAME_PROP)[0])
+    except Exception as e:  # noqa: BLE001
+        if log is not None:
+            log.warning("default output check: %s", e)
+        return ""
 
 
 def render_endpoints(log=None) -> dict:
@@ -180,10 +255,10 @@ def render_endpoints(log=None) -> dict:
                         if winreg.QueryValueEx(k, "DeviceState")[0] & 0xF != 1:
                             continue
                     with winreg.OpenKey(root, eid + r"\Properties") as p:
-                        name = str(winreg.QueryValueEx(p, "{b3f8fa53-0004-438e-9003-51a46e139bfc},6")[0])
+                        name = str(winreg.QueryValueEx(p, _NAME_PROP)[0])
                 except OSError:
                     continue
-                if not any(x.lower() in name.lower() for x in _SPK_IGNORE):
+                if not is_ignored_output(name):
                     out[eid] = name
     except OSError as e:
         if log is not None:

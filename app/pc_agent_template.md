@@ -56,9 +56,9 @@ works, keep listening - silence does not end the call, and a new order is anothe
   is then simply the user's words - do not greet again.
 - `[무응답]` (about fifteen minutes of standby without the wake word): call `converse(message="")` again. After
   three in a row say "{idle_closing_phrase}" with `wait_for_response=false` and return `STATUS: CALL_ENDED`.
-- A result that starts with `[스피커 알림: ...]` is a notice from the tool (a speaker disconnected or came back),
-  not the user's words: tell the user in one short sentence in the call language, then deal with the rest of the
-  result as usual.
+- A result that starts with `[스피커 알림: ...]` is a notice from the tool (a speaker disconnected or came back, or
+  Windows' default playback device is a monitor or a speaker again), not the user's words: tell the user in one
+  short sentence in the call language, then deal with the rest of the result as usual.
 - A result starting with `[통화 불가`: another window already holds a call. Do not retry; return `STATUS: ERROR`
   with that text.
 - A result starting with `[음성 출력 실패`: the voice did not play. Return `STATUS: ERROR` saying the voice is down.

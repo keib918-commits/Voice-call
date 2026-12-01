@@ -148,5 +148,9 @@ Then run the call as above (HANDOFF, closing line) with these differences:
   PC.
 - Phone calls: the call page must stay open and in front on the phone with the screen on; the PC must be on,
   signed in, with the phone bridge running.
+- Phone calls on Android: the page opens the microphone with echo cancelling off, so the phone stays in normal
+  mode and the voice plays as media sound - its loudness follows the phone's MEDIA volume, not the call volume.
+  (With echo cancelling on, Chrome treats the page as a voice call and the phone may switch between earpiece and
+  loudspeaker by itself.) `?out=call` on the page address gives the call mode back for a test.
 - Settings: `<VC>\settings.json` (names, phrases, voice, speed, silence length, microphone). A change takes effect
   on the next spoken turn.

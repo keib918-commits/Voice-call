@@ -55,7 +55,7 @@ tested only against a fake release served from the test process on a random loop
 | Installer messages | both files 128 keys; every key used by install.ps1 / uninstall.ps1 / update.ps1 / install.sh / uninstall.sh / update.sh / installer/updater.py exists in both; no unused key; every message formats | pass |
 | JSON files | settings.example.json, bridge_projects.example.json, update_source.json, messages.ko.json, messages.en.json | all parse (76 / 5 / 2 / 128 / 128 keys) |
 | No owner data | grep of the whole folder for the owner's user name, drive path, Tailscale host name, project names, account mail, phone serial, the old launcher's name, the old persona names, the old system-bar colour, `sk-`, `tc_` + 20 hex, 32+ character key-like runs; e-mail addresses; IPv4 addresses | only harmless hits: comment separator lines, a Windows property GUID, long identifiers, a systemd unit path in the messages, `float32` containing "t3", placeholder example paths, this table's own list of search terms; **no e-mail address**; the only IPv4 address is 127.0.0.1 (the two other four-part numbers, 12.9.2.10 and 9.28.1.4, are the version pins of the NVIDIA packages) |
-| No real repository, author or licence | `update_source.json` holds the placeholder `OWNER/NAME`; no author name, account name, e-mail or repository URL anywhere; no LICENSE file | confirmed by grep and listing |
+| Repository, author and licence (published state) | `update_source.json` names the GitHub repository the releases come from (its OWNER/NAME value is the only place an account name appears); `LICENSE.md` holds FSL-1.1-MIT with the notice "Copyright 2026 Voice-call authors"; no personal name, e-mail or repository URL anywhere | confirmed by grep and listing |
 | Nothing secret shipped | no `bridge_token.txt`, no `data\`, no logs, no call records, no settings.json, no keys; `.gitignore` lists settings.json, bridge_projects.json, data/, .venv/, `__pycache__/`, `*.log` and editor / OS clutter | confirmed by listing and grep |
 
 ## NOT verified (could not be done here)
@@ -91,3 +91,30 @@ tested only against a fake release served from the test process on a random loop
 - 두 기본 목소리 이름(`ko-KR-InJoonNeural`, `en-US-GuyNeural`)이 edge-tts의 실제 목록에 있음을 확인.
 - 안내서 전체를 읽고, 안내서가 말하는 화면 문구·설정 이름·기록 파일 이름 20개가 코드에 실제로 있는지 대조(전부 있음). 고친 곳: `tts` 설명, 목소리 목록 확인 문장, 안드로이드 홈 화면 추가 메뉴 이름, 설치 시험 사실, 새 판을 받는 방법.
 - 여전히 하지 못한 것: 설치본으로 하는 실제 통화, 그래픽 카드용 패키지 설치, 이 배포판으로 하는 폰 통화, 다른 PC, macOS·Linux 전부, 무료 음성과 Typecast 외 서비스의 실제 호출.
+
+
+## 0.1.1
+
+Only the checks below were run for this version (on the same Windows PC; Python 3.14, and 3.12 for the engine
+import; Node 24). No call was made, no server was started and the installer was not run again.
+
+| Check | How | Result |
+|---|---|---|
+| Python files compile | `python -W error -m py_compile` on the changed files `app\engine.py`, `app\vc_platform.py`, `app\vc_settings.py` | 3 of 3 |
+| Default playback device query | `vc_platform.default_output_name()` on this PC, from the main thread and from a worker thread | a device name came back in both; 11 to 25 ms per call in-process, 0.19 s for the whole command including Python start-up |
+| Default-output check (state walk-through) | `engine` imported in a Python environment with the program's packages (no audio started); the Windows query, the endpoint list and the state-file writer replaced by stand-ins; in Korean and English: monitor default at call start (flag, agent note, window alert), no repeat while unchanged, a speaker lost while the default is a monitor (lost-speaker alert shown), the default back to a speaker with the speaker still lost (note, lost-speaker alert kept, flag cleared), the speaker back (alert cleared), a monitor default carried into the next call (reported again), `speaker_watch` false (nothing judged) | 22 / 22 |
+| Noise filter | `is_noise` taken from `app\engine.py` and run on 14 cases: Korean and English stock phrases of 5 to 8 seconds are noise ("감사합니다. 감사합니다.", "Thank you. Thanks for watching!", "Subtitles by the Amara.org community", ...); a stock phrase followed by a request is not ("감사합니다 그런데 파일 좀 열어줘", "thank you, now open the file"); ordinary short requests are not | 14 / 14 |
+| Phone page script | inline script extracted and checked with `node --check` | exit 0 |
+| Phone page string tables | node: the Korean and English tables have the same 69 keys (6 new: sound-output notes), no empty text, every key the page uses exists, every new note goes through the tables, no Hangul in the English table except the bilingual settings label; 27 element ids, 0 missing | pass |
+| Network check | `python tests/check_network.py` (the page's new reload check reads `/` of its own origin) | clean, exit 0 |
+
+NOT verified for 0.1.1:
+
+- **A real phone call with the changed page**: where the voice comes out on an Android phone (media sound, media
+  volume), earphones connected or removed during a call, `?out=call`, `?spk=0`, `?pan=l|r`, the page reloading
+  itself after an update, and that iPhone / Safari behaves as before.
+- **A real PC call with a monitor as Windows' default playback device** (the built-in speakers taking over, the call
+  window warning, the note to the call agent) - only the stand-in walk-through above.
+- **The noise filter on real recordings.**
+- **macOS and Linux** (`default_output_name()` returns "" there without doing anything; not run).
+- **The installer with this version.**

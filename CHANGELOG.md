@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.1.1
+
+- Phone calls on Android: the voice now plays as ordinary media sound through the phone's speakers (microphone
+  opened with echo cancelling off), so the phone no longer switches between earpiece and loudspeaker during a call;
+  its loudness follows the media volume. `?out=call`, `?spk=0` and `?pan=l|r` on the page address for tests. The
+  phone page also reloads itself when the PC serves a newer version of it.
+- PC calls: when Windows' default playback device is a monitor at the start of a call (or becomes one), the voice
+  goes to the built-in speakers (`fallback_speaker`) instead of into silence; the call window and the call agent
+  are told.
+- Speech recognition: a text made only of recognizer stock phrases ("감사합니다", "Thanks for watching" and the like)
+  is treated as noise however long the sound was.
+- CHECKLIST.md: the row about repository, author and licence corrected to the published state.
+
 ## 0.1.0
 
 First public version.

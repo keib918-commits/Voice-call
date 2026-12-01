@@ -214,6 +214,9 @@ const I18N = {
     hearing: '듣고 있습니다', thinking: '생각하는 중', speaking: '말하는 중', replaced: '다른 탭에서 통화 화면이 열렸습니다',
     standby_wake: '대기 중 · "{w}"{q} 부르십시오', standby: '대기 중', ended: '통화가 끝났습니다.',
     mic_fail: '마이크를 켤 수 없습니다. 브라우저에서 마이크 권한을 허용해 주십시오.',
+    out_media: '소리 출력: 미디어 소리로 폰 스피커에서 나갑니다. 크기는 미디어 음량으로 조절합니다.', out_speaker: '소리 출력: 폰 스피커로 나갑니다.',
+    out_ear: '소리 출력: 연결된 이어폰으로 나갑니다.', out_pinned: '소리 출력: 스피커폰으로 고정했습니다.',
+    out_pin_fail: '소리 출력: 스피커를 고정하지 못했습니다(폰이 고릅니다). 마이크 목록: {list}', out_none: '없음',
     no_pc: 'PC에 연결되지 않았습니다. Tailscale이 켜져 있는지 확인해 주십시오.',
     no_projects: '프로젝트 목록이 비어 있습니다. PC의 bridge_projects.json을 확인해 주십시오.',
     set_title: '설정', set_lang: '언어', set_name: '비서 이름', set_address: '나를 부르는 호칭', set_save: '저장', set_saving: '저장 중',
@@ -236,6 +239,10 @@ const I18N = {
     hearing: 'Hearing you', thinking: 'Thinking', speaking: 'Speaking', replaced: 'The call page was opened in another tab',
     standby_wake: 'Standing by · say "{w}"', standby: 'Standing by', ended: 'The call has ended.',
     mic_fail: 'The microphone could not be turned on. Allow microphone access for this page in the browser.',
+    out_media: "Sound output: the voice plays as media sound through the phone's speakers. Use the MEDIA volume to change its loudness.",
+    out_speaker: "Sound output: through the phone's speakers.",
+    out_ear: 'Sound output: through the connected earphones.', out_pinned: 'Sound output: pinned to the speakerphone.',
+    out_pin_fail: 'Sound output: the speaker could not be pinned (the phone chooses). Microphones: {list}', out_none: 'none',
     no_pc: 'Not connected to the PC. Check that Tailscale is on.',
     no_projects: 'The project list is empty. Check bridge_projects.json on the PC.',
     set_title: 'Settings', set_lang: 'Language', set_name: 'Assistant name', set_address: 'How it addresses you', set_save: 'Save', set_saving: 'Saving',
@@ -528,23 +535,114 @@ class Cap extends AudioWorkletProcessor {
 }
 registerProcessor('cap', Cap);`;
 
+/* Where the voice comes out on the phone.
+   Chrome on Android decides this from how the microphone was opened. Measured on a Samsung Galaxy phone with
+   Chrome on Android:
+   - with echo cancelling on (the usual setting) Chrome records as a voice call and puts the phone in call mode.
+     The voice is then call sound, and in call mode the phone chooses by itself between the earpiece and the
+     loudspeaker - it switched between them during a call. Asking for the "Speakerphone" microphone by name (which
+     normally sends call sound to the loudspeaker) did not keep it there.
+   - with echo cancelling off Chrome records as an ordinary microphone and the phone stays in normal mode.
+   So on Android the microphone is opened with echo cancelling off (OUT = 'media') and stays open for the whole
+   call. Echo cancelling is not needed: the page sends nothing to the PC while the voice plays. The voice is then
+   ordinary media sound through the phone's speakers (both ears with earphones connected), and its loudness is the
+   phone's MEDIA volume, not the call volume. Other browsers keep their defaults.
+   Page address options: ?out=call = call mode with the Speakerphone microphone when the phone offers one
+   (earphones connected: nothing is pinned) · ?spk=0 = neither, the browser's defaults · ?pan=l|r = the voice on
+   the left or right channel only while the phone's own speakers play it (default none: on a phone with a single
+   speaker one channel would halve the loudness). */
+const BUILD = '0.1.1-1';   // freshen() reloads the page when the PC serves a newer one
+const QS = new URLSearchParams(location.search), ANDROID = /Android/i.test(navigator.userAgent);
+const OUT = QS.get('spk') === '0' ? 'plain' : (QS.get('out') || (ANDROID ? 'media' : 'plain'));
+const PIN = ANDROID && OUT === 'call', MEDIA = OUT === 'media', PANCH = QS.get('pan') || '0';
+const MIC = { echoCancellation: !MEDIA, noiseSuppression: true, autoGainControl: true, channelCount: 1 };
+let micSrc = null, capNode = null, pinned = false, repinning = false, earphones = false, voiceIn = null, panNode = null;
+async function speakerMic() {   // id = the Speakerphone microphone, or null when the phone should choose; also notes earphones
+  const ins = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audioinput');
+  const labels = ins.map(d => d.label).filter(Boolean);
+  // device labels, not screen text. Not "headset": Chrome on Android calls the built-in earpiece microphone "Headset earpiece".
+  if (labels.some(l => /bluetooth|wired|usb|headphone|블루투스|유선/i.test(l))) { earphones = true; return { id: null, ear: true, labels }; }
+  earphones = false;
+  const spk = ins.find(d => /speakerphone|스피커폰/i.test(d.label));
+  return { id: spk ? spk.deviceId : null, ear: false, labels };
+}
+async function openMic() {      // opens the microphone: with ?out=call on Android the Speakerphone one when there is one
+  let s = await navigator.mediaDevices.getUserMedia({ audio: MIC }), r = { id: null, ear: false, labels: [] };
+  if (PIN || MEDIA) { try { r = await speakerMic(); } catch (e) {} }
+  if (PIN && r.id) {
+    s.getTracks().forEach(t => t.stop());
+    try { s = await navigator.mediaDevices.getUserMedia({ audio: Object.assign({ deviceId: { exact: r.id } }, MIC) }); }
+    catch (e) { r.id = null; s = await navigator.mediaDevices.getUserMedia({ audio: MIC }); }
+  }
+  stream = s; pinned = PIN && !!r.id;
+  return r;
+}
+function wireMic() {            // (re)connects the microphone to the capture node and the loudness meter
+  if (micSrc) { try { micSrc.disconnect(); } catch (e) {} }
+  micSrc = ctx.createMediaStreamSource(stream); micSrc.connect(capNode); micSrc.connect(micAn);
+}
+function routeVoice() {         // the voice on both channels, or on one (?pan=l|r) while the phone's own speakers play it
+  if (!outAn || !ctx) return;
+  try { outAn.disconnect(); } catch (e) {}
+  if (panNode) { try { panNode.disconnect(); } catch (e) {} }
+  const side = (MEDIA && !earphones && panNode) ? (PANCH === 'l' ? -1 : PANCH === 'r' ? 1 : 0) : 0;
+  if (side) { panNode.pan.value = side; outAn.connect(panNode); panNode.connect(ctx.destination); }
+  else outAn.connect(ctx.destination);
+}
+function pinNote(r) {
+  if (MEDIA) { line('note', tr(earphones ? 'out_ear' : 'out_media')); return; }
+  if (!PIN) return;
+  if (r.id) line('note', tr('out_pinned'));
+  else if (r.ear) line('note', tr('out_ear'));
+  else line('note', tr('out_pin_fail', { list: r.labels.join(', ') || tr('out_none') }));
+}
+async function freshen() {      // an installed home-screen app can keep an old copy of this page: reload when the PC has a newer one
+  try {
+    const t = await (await fetch('/?_=' + Date.now(), { cache: 'no-store' })).text();
+    const m = /const BUILD = '([^']+)'/.exec(t);
+    if (m && m[1] !== BUILD && !inCall && !audioReady) location.reload();
+  } catch (e) {}
+}
+if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) navigator.mediaDevices.addEventListener('devicechange', async () => {   // earphones connected or removed during a call
+  if (MEDIA) {
+    if (!audioReady) return;
+    try { const was = earphones; await speakerMic(); if (was !== earphones) { routeVoice(); line('note', tr(earphones ? 'out_ear' : 'out_speaker')); } } catch (e) {}
+    return;
+  }
+  if (!PIN || !audioReady || repinning) return;
+  repinning = true;
+  try {
+    const r = await speakerMic();
+    if (!!r.id !== pinned) {
+      if (stream) stream.getTracks().forEach(t => t.stop());
+      try { const pin = await openMic(); wireMic(); pinNote(pin); }
+      catch (e) { stream = await navigator.mediaDevices.getUserMedia({ audio: MIC }); pinned = false; wireMic(); }
+    }
+  } catch (e) {} finally { repinning = false; }
+});
+
 async function initAudio() {
   if (audioReady) { if (ctx.state !== 'running') await ctx.resume(); return; }
   ctx = new (window.AudioContext || window.webkitAudioContext)();
   await ctx.resume();
-  stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+  const pin = await openMic();
   await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET], { type: 'application/javascript' })));
-  const src = ctx.createMediaStreamSource(stream);
-  const node = new AudioWorkletNode(ctx, 'cap');
-  node.port.onmessage = e => { if (listening && ws && ws.readyState === 1) ws.send(e.data); };
+  capNode = new AudioWorkletNode(ctx, 'cap');
+  capNode.port.onmessage = e => { if (listening && ws && ws.readyState === 1) ws.send(e.data); };
   const mute = ctx.createGain(); mute.gain.value = 0;
-  src.connect(node); node.connect(mute); mute.connect(ctx.destination);
-  micAn = ctx.createAnalyser(); micAn.fftSize = 512; src.connect(micAn);                     // loudness for the sphere only
-  outAn = ctx.createAnalyser(); outAn.fftSize = 512; outAn.connect(ctx.destination);        // the voice passes through it
+  capNode.connect(mute); mute.connect(ctx.destination);
+  micAn = ctx.createAnalyser(); micAn.fftSize = 512;                                         // loudness for the sphere only
+  wireMic();
+  outAn = ctx.createAnalyser(); outAn.fftSize = 512;                                         // the voice passes through it
+  voiceIn = ctx.createGain(); voiceIn.channelCount = 1; voiceIn.channelCountMode = 'explicit'; voiceIn.connect(outAn);   // the voice as one channel
+  panNode = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
+  routeVoice();
   audioReady = true;
+  pinNote(pin);
   try { if ('wakeLock' in navigator) wake = await navigator.wakeLock.request('screen'); } catch (e) {}
 }
 document.addEventListener('visibilitychange', async () => {
+  if (document.visibilityState === 'visible' && !inCall) freshen();
   if (document.visibilityState === 'visible' && inCall) { try { if ('wakeLock' in navigator) wake = await navigator.wakeLock.request('screen'); } catch (e) {} if (ctx && ctx.state !== 'running') ctx.resume(); }
 });
 function stopAudio() {
@@ -552,7 +650,7 @@ function stopAudio() {
   if (playing) { try { playing.stop(); } catch (e) {} playing = null; }
   if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
   if (ctx) { ctx.close(); ctx = null; }
-  audioReady = false; outAn = micAn = null;
+  audioReady = false; outAn = micAn = null; micSrc = capNode = null; pinned = false; voiceIn = panNode = null;
   if (wake) { try { wake.release(); } catch (e) {} wake = null; }
 }
 async function play(id, buf) {
@@ -560,8 +658,8 @@ async function play(id, buf) {
   if (!audioReady) { done(); return; }
   try {
     const ab = await ctx.decodeAudioData(buf);
-    const s = ctx.createBufferSource(); s.buffer = ab; s.connect(outAn); playing = s;
-    s.onended = () => { playing = null; done(); };
+    const s = ctx.createBufferSource(); s.buffer = ab; s.connect(voiceIn); playing = s;
+    s.onended = () => { if (playing === s) playing = null; done(); };
     s.start();
   } catch (e) { done(); }
 }
@@ -580,9 +678,9 @@ function connect() {
     if (m.type === 'replaced') { replaced = true; stopAudio(); showCall(false); $('start').disabled = true; setState('', tr('replaced')); return; }
     if (m.type === 'hello') {
       $('log').innerHTML = ''; $('logwrap').classList.remove('show'); if (m.in_call || m.armed) (m.lines || []).forEach(l => line(l.who, l.text, true));
-      if (m.in_call) { showCall(true); if (!audioReady) { $('start').style.display = ''; $('hang').style.display = 'none'; $('start').disabled = false; reconnectMode = true; $('startlabel').textContent = tr('reconnect'); setState('', tr('in_call_reconnect')); } else setState(m.listening ? 'listen' : 'think', m.listening ? tr('listening') : tr('in_call')); }
+      if (m.in_call) { listening = !!m.listening; showCall(true); if (!audioReady) { $('start').style.display = ''; $('hang').style.display = 'none'; $('start').disabled = false; reconnectMode = true; $('startlabel').textContent = tr('reconnect'); setState('', tr('in_call_reconnect')); } else setState(m.listening ? 'listen' : 'think', m.listening ? tr('listening') : tr('in_call')); }
       else if (m.armed) { showCall(true); setState('think', tr('connecting')); }
-      else { standby = false; showCall(false); setState('', tr('state_idle')); }
+      else { standby = false; showCall(false); setState('', tr('state_idle')); freshen(); }
     }
     else if (m.type === 'status') { line('note', m.text); if (!inCall) { showCall(true); } setState('think', m.text.split('.')[0]); }   // the PC sends these already in the page's language
     else if (m.type === 'failed') { line('note', m.text); showCall(false); setState('', tr('state_idle')); stopAudio(); }
@@ -599,7 +697,7 @@ function connect() {
 $('start').onclick = async () => {
   $('start').disabled = true;
   try { await initAudio(); } catch (e) { line('note', tr('mic_fail')); $('start').disabled = false; return; }
-  if (reconnectMode) { reconnectMode = false; showCall(true); setState('think', tr('in_call')); return; }
+  if (reconnectMode) { reconnectMode = false; showCall(true); setState(listening ? 'listen' : 'think', listening ? tr('listening') : tr('in_call')); return; }   // the PC may be listening right now
   if (!ws || ws.readyState !== 1) { line('note', tr('no_pc')); $('start').disabled = false; return; }
   if (!$('project').value || !$('model').value) { line('note', tr('no_projects')); $('start').disabled = false; return; }
   localStorage.setItem('project', $('project').value); localStorage.setItem('model', $('model').value);
