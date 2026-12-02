@@ -234,8 +234,9 @@ async def icon(req: web.Request) -> web.StreamResponse:
 
 async def projects(_req: web.Request) -> web.Response:
     data = vc_settings.projects()
-    return web.json_response({"projects": [p["name"] for p in data.get("projects", []) if p.get("name")],
-                              "models": data.get("models", [])})
+    listed = await asyncio.to_thread(vc_settings.project_list, data)
+    return web.json_response({"projects": [p["name"] for p in listed], "models": data.get("models", [])},
+                             headers={"Cache-Control": "no-store"})
 
 
 # ----------------------------------------------------------------------------- call history for the phone page
@@ -361,7 +362,7 @@ def _first_message(call_dir: Path) -> str:
 
 def _resolve(project_name: str, model: str) -> tuple[str | None, list[str]]:
     data = vc_settings.projects()
-    path = next((p.get("path") for p in data.get("projects", []) if p.get("name") == project_name), None)
+    path = next((p.get("path") for p in vc_settings.project_list(data) if p.get("name") == project_name), None)
     if model not in [m.get("slug") for m in data.get("models", [])]:
         path = None
     if path and not Path(path).is_dir():

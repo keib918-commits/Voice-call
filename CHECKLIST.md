@@ -5,8 +5,9 @@ installing, registering or starting anything of the tool; nothing was run agains
 started were fakes inside the test processes on random loopback ports: a voice server (voice providers) and a GitHub
 API / release server (update command).
 
-**Nothing was executed on macOS or Linux.** The macOS/Linux parts were only syntax-checked, imported with
-`sys.platform` set to "linux" / "darwin" on Windows, and their generated texts parsed.
+**Nothing was executed on macOS.** Linux was run once, on 2026-12-01, in WSL2 (Ubuntu 24.04, sound and window
+through WSLg only) - see "Linux run" below. Before that the macOS/Linux parts were only syntax-checked, imported
+with `sys.platform` set to "linux" / "darwin" on Windows, and their generated texts parsed.
 
 Rounds: 1 = first build, 2 = user-chosen names and neutral defaults, phone page brought up to the live drawing,
 3 = Korean / English language setting and the phone settings view, 4 = voice providers with the user's own key,
@@ -52,17 +53,44 @@ tested only against a fake release served from the test process on a random loop
 | PowerShell scripts | `[System.Management.Automation.Language.Parser]::ParseFile` on install.ps1, uninstall.ps1, update.ps1, show_transcript.ps1 (Windows PowerShell 5.1) | 0 errors each |
 | Shell scripts | `sh -n` and `dash -n` on install.sh, uninstall.sh and update.sh (Git Bash on this PC); grep for common bashisms; LF line endings | OK; 0 CR bytes |
 | ASCII-only Windows scripts | byte scan of the 7 `.ps1` / `.cmd` files; `.cmd` files CRLF; update.cmd keeps its whole command on one line (cmd.exe reads batch files line by line while the update may replace it) | 0 non-ASCII bytes |
-| Installer messages | both files 128 keys; every key used by install.ps1 / uninstall.ps1 / update.ps1 / install.sh / uninstall.sh / update.sh / installer/updater.py exists in both; no unused key; every message formats | pass |
-| JSON files | settings.example.json, bridge_projects.example.json, update_source.json, messages.ko.json, messages.en.json | all parse (76 / 5 / 2 / 128 / 128 keys) |
+| Installer messages | both files 128 keys (130 after the Linux run of 2026-12-01); every key used by install.ps1 / uninstall.ps1 / update.ps1 / install.sh / uninstall.sh / update.sh / installer/updater.py exists in both; no unused key; every message formats | pass |
+| JSON files | settings.example.json, bridge_projects.example.json, update_source.json, messages.ko.json, messages.en.json | all parse (76 / 5 / 2 / 128 / 128 keys; 130 / 130 after the Linux run) |
 | No owner data | grep of the whole folder for the owner's user name, drive path, Tailscale host name, project names, account mail, phone serial, the old launcher's name, the old persona names, the old system-bar colour, `sk-`, `tc_` + 20 hex, 32+ character key-like runs; e-mail addresses; IPv4 addresses | only harmless hits: comment separator lines, a Windows property GUID, long identifiers, a systemd unit path in the messages, `float32` containing "t3", placeholder example paths, this table's own list of search terms; **no e-mail address**; the only IPv4 address is 127.0.0.1 (the two other four-part numbers, 12.9.2.10 and 9.28.1.4, are the version pins of the NVIDIA packages) |
 | Repository, author and licence (published state) | `update_source.json` names the GitHub repository the releases come from (its OWNER/NAME value is the only place an account name appears); `LICENSE.md` holds FSL-1.1-MIT with the notice "Copyright 2026 Voice-call authors"; no personal name, e-mail or repository URL anywhere | confirmed by grep and listing |
 | Nothing secret shipped | no `bridge_token.txt`, no `data\`, no logs, no call records, no settings.json, no keys; `.gitignore` lists settings.json, bridge_projects.json, data/, .venv/, `__pycache__/`, `*.log` and editor / OS clutter | confirmed by listing and grep |
 
+## Linux run (2026-12-01, after 0.1.1 - WSL2, fresh Ubuntu 24.04, Python 3.12, a normal user, no Claude Code login)
+
+Run on the 0.1.1 tree; the fixes it led to are in the working tree after 0.1.1 (CHANGELOG "Unreleased").
+
+| What | Result |
+|---|---|
+| `sh install.sh` on a fresh Ubuntu | **failed as shipped**: without `python3.12-venv` the venv step fails and leaves a half-made `.venv` that every later run reused ("No module named pip"). Fixed (pip check before reuse, `venv --clear`); with the fix: exit 0 in 23 s, also over a broken `.venv` |
+| Line endings / modes | `.sh` files LF; not executable in git (README says `sh install.sh`) |
+| Imports on real Linux | all 10 modules, after `libportaudio2` and `python3-tk` |
+| MCP server over stdio | `initialize`, `tools/list`, `voice_status` answered; `converse` not called |
+| Phone bridge | `/projects`, the page, the manifest served on a test port; foreign Host and missing token refused (403); the printed systemd user unit passes `systemd-analyze --user verify`, runs, and came back by itself after a restart of the distro |
+| Free voice, no key | one sentence synthesized (2.45 s) |
+| Recognition on the processor | `tiny`: the synthesized sentence came back word for word |
+| Sound devices | **WSLg only**: no device until `libasound2-plugins` was installed, then one PulseAudio device; silent playback and a 1 s capture opened. Not a test of a real sound card |
+| Call window | **WSLg only**: the tkinter window started and was viewable; no Korean font on the minimal image (glyphs not looked at) |
+| GPU libraries | discovery only, no model loaded: the pip CUDA wheels are not found without `LD_LIBRARY_PATH`; `add_nvidia_dll_dirs()` now preloads them on Linux and `dlopen` then succeeds |
+| `update.sh` | refuses while the bridge runs; clear failure without network and on HTTP 404; installation byte-identical afterwards |
+| `uninstall.sh` | removes skill, data, settings, `.venv`; left the model weights (about 73 MB in the shared Hugging Face store, announced as 3 MB) - fixed for stores that keep a `.refs` file (that condition was tightened after the run and not run again) |
+
+Open after this run: the uninstaller leaves an enabled systemd unit that then restart-loops (it only prints the
+removal command); three installer messages still say "PowerShell", "메모장" and `install.ps1` on Linux; an HTTP 404
+from GitHub is worded as "could not connect"; `bridge_projects.example.json` has only Windows example paths.
+
 ## NOT verified (could not be done here)
 
-- **Anything on macOS or Linux.** install.sh, uninstall.sh, the platform branches, sounddevice playback instead of
-  the Windows player, `show_window.py`, the printed systemd unit and launchd plist, the requirement markers on those
-  systems, the GPU path on Linux (`LD_LIBRARY_PATH`), CPU-only recognition on a Mac, microphone permission on macOS.
+- **Anything on macOS.** The shell installer there, the launchd plist, CPU-only recognition on a Mac, the
+  microphone permission.
+- **Linux beyond the run above.** A real sound card, microphone and speakers (ALSA hardware devices, native
+  PipeWire, Bluetooth); a real call (`claude mcp add`, `/call`, the skill flow - needs a Claude Code login);
+  recognition on the graphics card (no model was loaded); the phone path through Tailscale; the systemd unit
+  across a real desktop sign-out and sign-in; the window on a native GNOME / KDE desktop and Korean glyphs;
+  Fedora package names; Python 3.13 / 3.14.
 - **A clean install on another Windows PC.** install.ps1 was not run; the language and name questions (Read-Host
   with Korean input) were not answered for real.
 - **The pinned versions installing on a fresh Python from PyPI** (they come from a working environment built with
@@ -77,7 +105,7 @@ tested only against a fake release served from the test process on a random loop
 - **Permission mode `auto` and the model aliases on other Claude plans.**
 - **The PC call window on screen** (rendered to memory only).
 - **edge-tts** availability over time (it uses an unofficial Microsoft endpoint).
-- **The update command against real GitHub.** No repository exists and GitHub was not contacted: the real API answer,
+- **The update command against real GitHub.** The repository is private and GitHub was not contacted by the update command: the real API answer,
   GitHub's actual redirect from the release page to its download host (the host list in `installer/updater.py` is
   from GitHub's documented behaviour, not observed here), rate limits for unauthenticated requests, proxies and
   corporate TLS inspection were not tried. `update.cmd` was not double-clicked (it pauses); `update.sh` was only
@@ -118,3 +146,34 @@ NOT verified for 0.1.1:
 - **The noise filter on real recordings.**
 - **macOS and Linux** (`default_output_name()` returns "" there without doing anything; not run).
 - **The installer with this version.**
+
+
+## After 0.1.1 (2026-12-02) - one-line install, second isolated install
+
+Checks actually run:
+- **`get.ps1` / `get.sh` against a fake GitHub on 127.0.0.1** (the scripts' test hook, the real 0.1.1 zip and
+  `SHA256SUMS`), with the installer NOT started (`VOICE_CALL_GET_NO_INSTALL=1`), under Windows PowerShell 5.1
+  (`irm ... | iex`), Git Bash `sh`, and dash in a fresh WSL2 Ubuntu 24.04: success (45 files and 5 folders
+  byte-identical to the zip, temporary folder gone); wrong hash, missing `SHA256SUMS`, tag and `VERSION` mismatch,
+  `..` path in the zip, redirect to a non-GitHub address - all stop with exit 1, nothing installed; non-empty
+  folder - exit 2, nothing changed, no request sent; closed port and 404 - clear message; a test-hook value other
+  than `http://127.0.0.1:<port>` is ignored. Launching the installer was checked with a stub `install.ps1` /
+  `install.sh` only (exit code passed through; on Linux the stub got a terminal on stdin under `curl | sh`).
+- **`tests/check_network.py`** allows the network commands of `get.ps1` / `get.sh` for GitHub only; 19 forbidden
+  changes made to scratch copies all fail it.
+- **Second isolated install** of the current files: `install.ps1` from start to finish in a copy of the package with
+  the user profile redirected to an empty folder (answers: Korean, no graphics-card packages, default name, form of
+  address and wake word, skill yes). 208 s, exit code 0, Python 3.14.3 (the installer warns it was tested with 3.12
+  and goes on), 63 packages. Then: `pip check` clean, all program modules import, the MCP server answers a stdio
+  handshake (tools `converse`, `voice_status`), `claude mcp list` shows it connected, the `/call` skill is in the
+  redirected profile, the bridge serves its page and project list on a non-default port. No Startup shortcut (the
+  redirected profile has no Startup folder).
+
+NOT verified:
+- The two one-line commands against real GitHub (the repository is private): the real `releases/latest` answer, the
+  host GitHub redirects downloads to, raw.githubusercontent.com serving the scripts, the 403 rate-limit message.
+- The one-line route followed by the real installer on a clean machine; PowerShell 7; macOS; a host without a
+  console (PowerShell ISE); BusyBox `unzip`. In WSL the unzip step used a stand-in because the stock image has no
+  `unzip` (the script stops there and names the missing tool).
+- A call with an installed copy: no login was done in the redirected profile, so no `/call` was made.
+- The installer's "Startup folder not found" warning is printed in English during a Korean install.

@@ -9,6 +9,7 @@
 3. **음성 인식 모델 내려받기.** 첫 통화 때 faster-whisper가 Hugging Face에서 모델을 한 번 받습니다. 그 뒤 음성 인식은 내 PC 안에서만 합니다. 내 목소리는 PC 밖으로 나가지 않습니다.
 4. **설치할 때만:** 설치 프로그램(install)이 pip로 PyPI(파이썬 패키지 저장소)에서 `requirements.txt` 의 패키지를 받습니다.
 5. **업데이트 명령을 내가 실행할 때만:** GitHub(`api.github.com`, `github.com`, GitHub의 다운로드 서버)에 HTTPS로 연결합니다.
+   **한 줄 설치(`get.ps1` / `get.sh`)를 내가 실행할 때만:** 같은 GitHub 주소에 HTTPS로 연결해 최신 릴리스(`releases/latest`)를 묻고 그 압축 파일과 `SHA256SUMS`를 받습니다. 토큰은 쓰지 않고 나나 내 PC에 관한 정보는 보내지 않습니다.
 6. **폰 통화를 쓸 때:** 폰과 PC는 내 Tailscale 사설망으로 이어집니다(Tailscale은 내가 따로 가입한 별개 제품).
 
 Claude Code는 이 도구와 별개 제품이며 평소처럼 Anthropic과 통신합니다. 이 도구가 Claude Code를 통해 따로 보내는 것은 없습니다.
@@ -56,7 +57,8 @@ Claude Code는 이 도구와 별개 제품이며 평소처럼 Anthropic과 통�
 by default the free Microsoft online voice through the edge-tts library, or the service whose key you put in
 settings.json (only the sentence to speak and that service's key are sent); (3) Hugging Face, once, when
 faster-whisper downloads the recognition model (recognition itself runs on your PC, your voice never leaves it);
-(4) PyPI, only while you run the installer (pip); (5) GitHub over HTTPS, only when you run the update command;
+(4) PyPI, only while you run the installer (pip); (5) GitHub over HTTPS, only when you run the update command, or the one-line install (`get.ps1` / `get.sh`:
+`releases/latest`, then the zip and `SHA256SUMS`; no token, nothing about you or your PC is sent);
 (6) your own Tailscale network if you use phone calls. Claude Code is a separate product with its own connection to
 Anthropic.
 

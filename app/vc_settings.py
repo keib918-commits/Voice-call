@@ -97,7 +97,7 @@ DEFAULTS: dict = {
     "elevenlabs_model": "eleven_multilingual_v2",
     "elevenlabs_voice_id_korean": "",
     "elevenlabs_voice_id_english": "",
-    # custom_http: any other service, described here (see README_KO.md for a worked example)
+    # custom_http: any other service, described here (see docs/en/voices.md for a worked example)
     "custom_url": "",                    # may contain {text} {language} {voice} {key} (URL-encoded)
     "custom_method": "POST",             # GET, POST or PUT
     "custom_headers": {},                # values may contain {key}
@@ -145,7 +145,7 @@ LANG_DEFAULTS = {
 }
 
 # Free Microsoft online voices (edge-tts), one male voice per language. en-US-GuyNeural is a long-standing en-US
-# neural voice; the current voice list could not be fetched when this was written (no network), see README.
+# neural voice; the current voice list could not be fetched when this was written (no network), see docs/en/settings.md.
 EDGE_VOICES = {"ko": "ko-KR-InJoonNeural", "en": "en-US-GuyNeural"}
 _EDGE_KEYS = {"ko": "edge_voice_korean", "en": "edge_voice_english"}
 
@@ -233,7 +233,7 @@ TEXT = {
         "claude_missing": "Claude Code 프로그램을 찾지 못했습니다. settings.json의 claude_path를 확인하십시오.",
         "session_start_failed": "세션을 시작하지 못했습니다.",
         "first_message_failed": "세션에 첫 메시지를 보내지 못했습니다.",
-        "api_key_stop": "API 키가 잡혀 세션을 멈췄습니다(구독 로그인으로만 돌게 돼 있음). PC에서 안내서의 'API 키' 항목을 확인하십시오.",
+        "api_key_stop": "API 키가 잡혀 세션을 멈췄습니다(구독 로그인으로만 돌게 돼 있음). PC에서 docs/ko/troubleshooting.md의 7번 항목을 확인하십시오.",
         "session_error": "세션 오류: ",
         "never_started": "Claude Code 세션이 시작되지 못했습니다. PC의 data 폴더에 있는 voice-call-bridge.log를 확인하십시오.",
         "note_agent": "보조 에이전트 시작: ",
@@ -264,7 +264,7 @@ TEXT = {
         "session_start_failed": "The session could not be started.",
         "first_message_failed": "The first message could not be sent to the session.",
         "api_key_stop": "An API key was detected, so the session was stopped (it only runs on the subscription "
-                        "login). Check the 'API key' item in the guide on the PC.",
+                        "login). See item 7 of docs/en/troubleshooting.md on the PC.",
         "session_error": "Session error: ",
         "never_started": "The Claude Code session did not start. Check voice-call-bridge.log in the data folder on "
                          "the PC.",
@@ -377,6 +377,62 @@ def projects() -> dict:
             except Exception as e:  # noqa: BLE001
                 log.warning("%s ignored (%s)", p.name, e)
     return {"projects": [], "models": []}
+
+
+def project_list(data: dict | None = None) -> list[dict]:
+    """The projects offered on the phone page, as [{"name": ..., "path": ...}].
+
+    The entries written under "projects" come first and are passed on as they are. When bridge_projects.json also
+    has  "auto_projects": {"root": "<folder>", "marker": "CLAUDE.md", "exclude": ["<folder name>", ...]}
+    every folder directly under the root (one folder, or a list of folders) that contains the marker file is
+    offered too, under its folder name - so a new project folder appears on the phone the next time the page
+    loads and a removed one is gone, with nothing to edit or restart. A folder already written under "projects"
+    (same path, or same name) is not repeated; folders starting with "_" or "." are never added by themselves.
+    Without the "auto_projects" key the list is exactly the written entries.
+    """
+    if data is None:
+        data = projects()
+    out: list[dict] = []
+    paths: set[str] = set()
+    names: set[str] = set()
+
+    def key(path: str) -> str:
+        return os.path.normcase(os.path.normpath(str(path)))
+
+    for p in data.get("projects", []) or []:
+        if not isinstance(p, dict) or not p.get("name"):
+            continue
+        out.append(p)
+        names.add(str(p["name"]).lower())
+        if p.get("path"):
+            paths.add(key(p["path"]))
+    auto = data.get("auto_projects")
+    if isinstance(auto, dict) and auto.get("root"):
+        roots = auto["root"] if isinstance(auto["root"], list) else [auto["root"]]
+        marker = str(auto.get("marker") or "CLAUDE.md")
+        exclude = {str(x).strip().lower() for x in (auto.get("exclude") or [])}
+        found: list[tuple[str, str]] = []
+        for root in roots:
+            try:
+                entries = list(os.scandir(os.path.expanduser(str(root))))
+            except OSError as e:
+                log.warning("auto_projects root %s not readable (%s)", root, type(e).__name__)
+                continue
+            for e in entries:
+                if e.name.startswith(("_", ".")) or e.name.lower() in exclude:
+                    continue
+                try:
+                    if e.is_dir() and os.path.isfile(os.path.join(e.path, marker)):
+                        found.append((e.name, e.path))
+                except OSError:
+                    continue
+        for name, path in sorted(found, key=lambda t: t[0].lower()):
+            if key(path) in paths or name.lower() in names:
+                continue
+            paths.add(key(path))
+            names.add(name.lower())
+            out.append({"name": name, "path": path})
+    return out
 
 
 def fill_template(template: str, cfg: dict, extra: dict) -> str:

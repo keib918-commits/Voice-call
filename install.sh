@@ -1,7 +1,7 @@
 #!/bin/sh
 # install.sh - installs the voice-call tool for Claude Code on macOS or Linux.
 #
-# PREPARED BUT NEVER RUN: only Windows (install.ps1) has been used by the author. See README_KO.md "macOS · Linux".
+# PREPARED BUT NEVER RUN: only Windows (install.ps1) has been used by the author. See docs/en/macos-linux.md.
 #
 # Run it from this folder:   sh install.sh        (or: chmod +x install.sh && ./install.sh)
 #
@@ -35,7 +35,7 @@ esac
 
 # ------------------------------------------------------------------ Python 3.12+ (needed for the questions too)
 PY=""
-if [ -x "$VPY" ] && "$VPY" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 12) else 1)' >/dev/null 2>&1; then
+if [ -x "$VPY" ] && "$VPY" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 12) else 1)' >/dev/null 2>&1 && "$VPY" -m pip --version >/dev/null 2>&1; then
   PY="$VPY"
 else
   for c in python3.12 python3.13 python3.14 python3 python; do
@@ -108,11 +108,13 @@ fi
 
 # ------------------------------------------------------------------ 2. environment and packages
 step venv
-if [ -x "$VPY" ]; then
+if [ -x "$VPY" ] && "$VPY" -m pip --version >/dev/null 2>&1; then
   say "$(m venv_exists "$VENV")"
 else
   say "$(m venv_create "$VENV")"
-  if ! "$PY" -m venv "$VENV" || [ ! -x "$VPY" ]; then
+  # --clear: a half-made environment from an earlier failed attempt (no pip) is rebuilt, not reused
+  if ! "$PY" -m venv --clear "$VENV" || [ ! -x "$VPY" ]; then
+    rm -rf -- "$VENV"
     say "$(m venv_fail)"
     say "$(m sh_venv_hint)"
     exit 1
@@ -141,6 +143,14 @@ if [ "$OS" = macos ]; then
   say "$(m sh_sys_packages "$(m sh_sys_macos)")"
 else
   say "$(m sh_sys_packages "$(m sh_sys_linux)")"
+fi
+MISSING=""
+"$VPY" -c 'import sounddevice' >/dev/null 2>&1 || MISSING="PortAudio"
+"$VPY" -c 'import tkinter' >/dev/null 2>&1 || MISSING="${MISSING:+$MISSING, }tkinter"
+if [ -n "$MISSING" ]; then
+  say "$(m sh_sys_missing "$MISSING")"
+elif ! "$VPY" -c 'import sys, sounddevice as sd; sys.exit(0 if len(sd.query_devices()) else 1)' >/dev/null 2>&1; then
+  say "$(m sh_no_audio_device)"
 fi
 
 # ------------------------------------------------------------------ 3-4. settings, project list, data, token

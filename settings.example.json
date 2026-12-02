@@ -1,5 +1,5 @@
 {
-  "_help": "README_KO.md의 '설정 바꾸기'에 항목별 설명이 있습니다(English: 'English quick start' at the end). 저장은 UTF-8로 하십시오. 밑줄(_)로 시작하는 항목은 읽지 않습니다.",
+  "_help": "항목별 설명은 docs/ko/settings.md에 있습니다(English: docs/en/settings.md). 저장은 UTF-8로 하십시오. 밑줄(_)로 시작하는 항목은 읽지 않습니다.",
   "_empty": "빈 값(\"\" 또는 [])은 language에 맞는 기본값을 씁니다. Empty values use the defaults of the chosen language.",
 
   "language": "ko",
@@ -14,7 +14,7 @@
   "idle_closing_phrase": "",
   "end_marker": "",
 
-  "_voice": "tts: edge(기본, 무료) | typecast | openai_compatible | elevenlabs | custom_http - README_KO.md 6-1장. 키는 이 파일에만 넣고, 이 파일을 남에게 보내지 마십시오.",
+  "_voice": "tts: edge(기본, 무료) | typecast | openai_compatible | elevenlabs | custom_http - docs/ko/voices.md (English: docs/en/voices.md). 키는 이 파일에만 넣고, 이 파일을 남에게 보내지 마십시오.",
   "tts": "edge",
   "tts_timeout_s": 20,
   "edge_voice_korean": "",

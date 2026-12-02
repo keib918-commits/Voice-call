@@ -31,7 +31,7 @@ if [ -z "$PY" ] && [ -x "$VENV/bin/python" ]; then
   PY="$VENV/bin/python"
 fi
 if [ -z "$PY" ]; then
-  printf '%s\n' "Python was not found; remove the items listed in README_KO.md by hand. / Python 을 찾지 못했습니다."
+  printf '%s\n' "Python was not found; remove the items listed in docs/en/uninstall.md by hand. / Python 을 찾지 못했습니다."
   exit 1
 fi
 LANGC=$("$PY" "$HELPER" lang-of "$ROOT/settings.json")
@@ -86,9 +86,21 @@ if [ -d "$HUB" ]; then
   COUNT=0
   for d in "$HUB"/models--*faster-whisper*; do [ -d "$d" ] && COUNT=$((COUNT + 1)); done
   if [ "$COUNT" -gt 0 ]; then
-    MB=$(du -sm "$HUB"/models--*faster-whisper* 2>/dev/null | awk '{s += $1} END {print s + 0}')
+    MB=$(du -smL "$HUB"/models--*faster-whisper* 2>/dev/null | awk '{s += $1} END {print s + 0}')
     if ask "$(m u_models "$COUNT" "$MB" "$HUB")"; then
-      for d in "$HUB"/models--*faster-whisper*; do [ -d "$d" ] && remove "$d"; done
+      for d in "$HUB"/models--*faster-whisper*; do
+        [ -d "$d" ] || continue
+        # huggingface_hub 2.x: large files live in the shared store <hub>/blobs, linked from here; remove a shared
+        # file only when no other model refers to it
+        for l in "$d"/blobs/*; do
+          [ -L "$l" ] || continue
+          t=$(readlink -f "$l") || continue
+          case "$t" in
+            "$HUB"/blobs/*) if [ -f "$t.refs" ] && ! grep -qv 'faster-whisper' "$t.refs"; then rm -f -- "$t" "$t.refs" "$t.lock"; fi ;;
+          esac
+        done
+        remove "$d"
+      done
     fi
   fi
 fi

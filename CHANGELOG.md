@@ -1,5 +1,27 @@
 # Changelog
 
+## Unreleased
+
+- Phone page: the project list can follow a folder. With `"auto_projects": {"root": ..., "marker": "CLAUDE.md",
+  "exclude": [...]}` in `bridge_projects.json`, every folder directly under the root that contains the marker file
+  is offered under its folder name, after the written `projects` entries; computed on each page load, so a new or
+  removed project folder needs no edit and no restart. Without the key nothing changes.
+- Linux, first real run (WSL2, Ubuntu 24.04): `install.sh` no longer reuses a half-made `.venv` left by a failed
+  first attempt (no `python3.12-venv`), and now says which system package is actually missing and when no sound
+  device is visible; `uninstall.sh` counts and removes the model weights kept in the shared Hugging Face store;
+  the pip CUDA libraries are preloaded on Linux so recognition on the graphics card does not depend on
+  `LD_LIBRARY_PATH` (library loading checked, no model run). Results and open points: CHECKLIST.md "Linux run".
+- One-line install: `get.ps1` (Windows) and `get.sh` (macOS, Linux) fetch the latest release from GitHub, check the
+  zip against `SHA256SUMS`, unpack it into `Voice-call` in the user's home folder (refused when that folder is not
+  empty) and start the normal installer. They contact GitHub only, send no token and nothing about the user or the
+  PC. They cannot work before the repository is public.
+- Documents: a new English `README.md` is the first page and `README_KO.md` is its Korean counterpart with the same
+  sections; the reference material (install details, phone calls, settings, voices, troubleshooting, macOS and
+  Linux, update, uninstall) moved to `docs/en` and `docs/ko`. The messages and example files that pointed at old
+  guide sections now point at these files.
+- Update command: `README.md`, `docs/`, `get.ps1` and `get.sh` are now among the files an update replaces. An update
+  started from 0.1.1 or older runs the old updater and does not bring `README.md` and `docs/`.
+
 ## 0.1.1
 
 - Phone calls on Android: the voice now plays as ordinary media sound through the phone's speakers (microphone

@@ -1,7 +1,7 @@
 """Everything that depends on the operating system, in one place.
 
 Windows is the default and the only system this tool has been run on. macOS and Linux are prepared (same program,
-sounddevice for audio, tkinter for the call window) but were never run - see README_KO.md "macOS · Linux".
+sounddevice for audio, tkinter for the call window) but were never run - see docs/en/macos-linux.md.
 
 Rules: no Windows-only module (winreg, winsound, msvcrt) and no ctypes.windll is touched at import time or on a
 non-Windows path; every such use sits inside a function behind IS_WIN.
@@ -269,7 +269,21 @@ def render_endpoints(log=None) -> dict:
 # ----------------------------------------------------------------------------- GPU libraries
 def add_nvidia_dll_dirs() -> None:
     """Windows: make the CUDA libraries from the pip wheels (nvidia-cublas-cu12, nvidia-cudnn-cu12) findable.
-    Linux finds them through LD_LIBRARY_PATH (see README); macOS has no CUDA."""
+    Linux: the same wheels are preloaded by full path (RTLD_GLOBAL), so ctranslate2's later dlopen("libcublas.so.12")
+    finds them without LD_LIBRARY_PATH; macOS has no CUDA."""
+    if IS_LINUX:
+        import ctypes
+        import glob
+
+        for base in sys.path:
+            for pat in ("nvidia/cublas/lib/libcublasLt.so.*", "nvidia/cublas/lib/libcublas.so.*",
+                        "nvidia/cudnn/lib/libcudnn.so.*"):
+                for f in sorted(glob.glob(os.path.join(base, pat))):
+                    try:
+                        ctypes.CDLL(f, mode=ctypes.RTLD_GLOBAL)
+                    except OSError:
+                        pass
+        return
     if not IS_WIN:
         return
     for base in sys.path:

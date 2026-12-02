@@ -55,11 +55,11 @@ GITHUB_HOSTS = {"api.github.com", "github.com", "objects.githubusercontent.com",
 # 127.0.0.1 is accepted, so the tests can serve a fake release from their own process. Never set it yourself.
 TEST_API_ENV = "VOICE_CALL_UPDATE_TEST_API"
 
-OWNED_DIRS = ("app", "skills", "installer", "tests")
-OWNED_FILES = ("VERSION", "LICENSE.md", "README_KO.md", "THIRD_PARTY.md", "CHECKLIST.md", "SECURITY.md", "CHANGELOG.md", ".gitignore",
+OWNED_DIRS = ("app", "skills", "installer", "tests", "docs")
+OWNED_FILES = ("VERSION", "LICENSE.md", "README.md", "README_KO.md", "THIRD_PARTY.md", "CHECKLIST.md", "SECURITY.md", "CHANGELOG.md", ".gitignore",
                "requirements.txt", "requirements-gpu.txt", "settings.example.json", "bridge_projects.example.json",
                "install.ps1", "install.cmd", "install.sh", "uninstall.ps1", "uninstall.cmd", "uninstall.sh",
-               "update.ps1", "update.cmd", "update.sh")
+               "update.ps1", "update.cmd", "update.sh", "get.ps1", "get.sh")
 NEVER = ("settings.json", "bridge_projects.json", "update_source.json", "data", ".venv")
 MAX_JSON = 2 * 1024 * 1024
 MAX_ZIP = 200 * 1024 * 1024

@@ -1,5 +1,5 @@
 {
-  "_help": "폰 통화 화면에 나오는 프로젝트와 모델 목록입니다. name = 화면에 보이는 이름, path = 그 프로젝트 폴더의 전체 경로(역슬래시는 두 번). README_KO.md의 '폰 통화 프로젝트 목록' 참고.",
+  "_help": "폰 통화 화면에 나오는 프로젝트와 모델 목록입니다. name = 화면에 보이는 이름, path = 그 프로젝트 폴더의 전체 경로(역슬래시는 두 번). docs/ko/phone-calls.md 4단계 참고(English: docs/en/phone-calls.md, step 4).",
   "launcher": "own",
   "own_args": [],
   "models": [

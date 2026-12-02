@@ -1,5 +1,5 @@
 """Helper for install.sh / uninstall.sh (macOS, Linux). Standard library only, so it runs on the system Python
-before the tool's own environment exists. Never run on macOS or Linux by the author - see README_KO.md.
+before the tool's own environment exists. Never run on macOS or Linux by the author - see docs/en/macos-linux.md.
 
   setup_helper.py msg <lang> <key> [args...]            print a message from messages.<lang>.json ({0}, {1}, ...)
   setup_helper.py lang-of <settings.json>               print the language in a settings file ("ko" if none)
