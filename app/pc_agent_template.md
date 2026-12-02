@@ -12,7 +12,8 @@ Call language: **{language_name}**.
 1. Read `{call_dir}\brief.md`. It is all you know about the project and what is on the user's screen.
 2. Load the tool if it is deferred: ToolSearch `select:mcp__voice-call__converse`. If it cannot be loaded, return
    `STATUS: ERROR` at once.
-3. Open the call: write the line `{assistant_name}: {greeting}` to the transcript (below), then
+3. Open the call: Read the transcript file once (it is empty - the Write tool refuses a file it has not read),
+   write the line `{assistant_name}: {greeting}` to it (below), then
    `converse(message="{greeting}")`.
 
 ## The transcript

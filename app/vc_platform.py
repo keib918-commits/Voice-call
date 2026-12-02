@@ -267,6 +267,32 @@ def render_endpoints(log=None) -> dict:
 
 
 # ----------------------------------------------------------------------------- GPU libraries
+def cuda_libraries_visible(names: tuple = ()) -> bool:
+    """True when a CUDA BLAS library (the first thing ctranslate2 needs on a GPU) can be found: loadable by name
+    (the pip wheels after add_nvidia_dll_dirs, or a system install), or present in a PATH folder on Windows.
+    Any CUDA major version counts - this only answers "is CUDA installed at all", the real load is still tried."""
+    import ctypes
+
+    if not names:
+        if IS_WIN:
+            names = ("cublas64_12.dll", "cublas64_13.dll", "cublas64_11.dll")
+        elif IS_LINUX:
+            names = ("libcublas.so.12", "libcublas.so.13", "libcublas.so.11")
+        else:
+            return False
+    for n in names:
+        try:
+            (ctypes.WinDLL if IS_WIN else ctypes.CDLL)(n)
+            return True
+        except OSError:
+            pass
+    if IS_WIN:
+        for d in os.environ.get("PATH", "").split(os.pathsep):
+            if d and any(os.path.isfile(os.path.join(d, n)) for n in names):
+                return True
+    return False
+
+
 def add_nvidia_dll_dirs() -> None:
     """Windows: make the CUDA libraries from the pip wheels (nvidia-cublas-cu12, nvidia-cudnn-cu12) findable.
     Linux: the same wheels are preloaded by full path (RTLD_GLOBAL), so ctranslate2's later dlopen("libcublas.so.12")

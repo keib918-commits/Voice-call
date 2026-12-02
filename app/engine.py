@@ -64,6 +64,10 @@ def load_whisper(cfg: dict, label: str = ""):
 
             if ctranslate2.get_cuda_device_count() < 1:
                 raise RuntimeError("no CUDA device")
+            # "auto" on a PC with an NVIDIA card but without the CUDA libraries (the installer's graphics-card
+            # question answered "no"): stop here, before the large GPU model is downloaded only to fail to load.
+            if device == "auto" and not vc_platform.cuda_libraries_visible():
+                raise RuntimeError("CUDA libraries not installed")
             m = WhisperModel(cfg["stt_model_gpu"], device="cuda", compute_type="float16")
             # a tiny run now, so missing CUDA libraries fail here and not in the middle of a call
             list(m.transcribe(np.zeros(16000, dtype=np.float32), language=cfg.get("language") or "ko")[0])

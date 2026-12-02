@@ -33,6 +33,12 @@ logging.basicConfig(
 )
 log = logging.getLogger("voice-call")
 
+# numpy must be loaded HERE, before mcp.run() starts reading stdin. On Windows, loading numpy's native libraries
+# for the first time while another thread sits in a blocking read on the stdin pipe never returns: the first
+# tool call (the one that imports engine.py) hung forever, with no sound and no log line (seen 2026-12-02 in the
+# first real call of an installed copy; reproduced with a plain MCP stdio client). Loaded at start, it is safe.
+import numpy  # noqa: E402,F401
+
 
 def _quiet() -> None:
     for name in ("httpx", "httpcore", "huggingface_hub", "faster_whisper", "mcp", "mcp.server",

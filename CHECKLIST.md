@@ -168,6 +168,11 @@ Checks actually run:
   handshake (tools `converse`, `voice_status`), `claude mcp list` shows it connected, the `/call` skill is in the
   redirected profile, the bridge serves its page and project list on a non-default port. No Startup shortcut (the
   redirected profile has no Startup folder).
+- **Recognizer choice without CUDA libraries** (2026-12-02, after the commit of the items above): in the isolated
+  install on a PC with an NVIDIA card and no graphics-card packages, `load_whisper` with `stt_device: "auto"`
+  loaded `small on CPU` and the model store held only that model (464 MB) - the large GPU model was not
+  downloaded. The same check returns true in an environment that has the CUDA wheels (after
+  `add_nvidia_dll_dirs`). Not run: Linux, and a system-wide CUDA install found through `PATH`.
 
 NOT verified:
 - The two one-line commands against real GitHub (the repository is private): the real `releases/latest` answer, the
@@ -177,3 +182,22 @@ NOT verified:
   `unzip` (the script stops there and names the missing tool).
 - A call with an installed copy: no login was done in the redirected profile, so no `/call` was made.
 - The installer's "Startup folder not found" warning is printed in English during a Korean install.
+
+## 0.1.2 (2026-12-03) - first real call of an installed copy
+
+Checks actually run:
+- **First call of an installed copy (Windows 11, isolated install, Claude Code signed in with a subscription).** The
+  0.1.1 files hung at the first tool call; reproduced with a plain MCP stdio client (`voice_status` did not return
+  in 25 s) and located with a stack dump (numpy import under a blocked stdin read). With the fix the call returns
+  (3 of 3 runs), `tests/check_mcp_first_call.py` passes, and a model load under the same conditions works.
+- **Whole calls with the installed copy** (`/call` typed in Claude Code, English settings): greeting, question and
+  answer, a spoken order that the main session carried out (a typo fixed in a file), "End call." - the call window
+  showed every line. Recognition on the graphics card (large-v3-turbo) after the graphics-card packages were added.
+
+NOT verified:
+- Recognition of English spoken across a room into a laptop microphone was poor in these calls ("files" heard as
+  "fire is", a first sentence lost while the CPU model loaded). A headset, or the graphics-card model, is the
+  practical answer; the package does nothing about it yet.
+- A short Windows sound plays about a second after a call starts on the test PC; its source was not found.
+- `tests/check_mcp_first_call.py` on macOS and Linux (the hang was Windows-only; not run there).
+- The installer run again with the 0.1.2 files; phone calls with 0.1.2.

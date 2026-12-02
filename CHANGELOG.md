@@ -1,7 +1,15 @@
 # Changelog
 
-## Unreleased
+## 0.1.2
 
+- **Windows: the first call of an installed copy no longer hangs.** In 0.1.1 the first tool call (`/call`'s first
+  spoken line, or `voice_status`) never returned on Windows - no sound, no log line: the server loaded numpy's
+  native libraries only at that call, while a thread was already blocked reading the stdin pipe. `app/server.py` now
+  loads numpy before it starts reading. New check `tests/check_mcp_first_call.py` starts the server over stdio and
+  makes that first call (a handshake alone did not show the hang).
+- PC calls: the call agent could not write the first line to the call record (the Write tool refuses a file it has
+  not read), so the call window stayed empty. The agent's instructions now have it read the empty record once before
+  writing.
 - Phone page: the project list can follow a folder. With `"auto_projects": {"root": ..., "marker": "CLAUDE.md",
   "exclude": [...]}` in `bridge_projects.json`, every folder directly under the root that contains the marker file
   is offered under its folder name, after the written `projects` entries; computed on each page load, so a new or
@@ -11,6 +19,10 @@
   device is visible; `uninstall.sh` counts and removes the model weights kept in the shared Hugging Face store;
   the pip CUDA libraries are preloaded on Linux so recognition on the graphics card does not depend on
   `LD_LIBRARY_PATH` (library loading checked, no model run). Results and open points: CHECKLIST.md "Linux run".
+- Speech recognition, `stt_device: "auto"`: a PC with an NVIDIA card but without the CUDA libraries (the
+  installer's graphics-card question answered "no", which is the default) now goes straight to the CPU model.
+  Before, the first call downloaded the large GPU model (about 1.6 GB), failed to load it, and only then fetched
+  the CPU model. A forced `"cuda"` is tried as before.
 - One-line install: `get.ps1` (Windows) and `get.sh` (macOS, Linux) fetch the latest release from GitHub, check the
   zip against `SHA256SUMS`, unpack it into `Voice-call` in the user's home folder (refused when that folder is not
   empty) and start the normal installer. They contact GitHub only, send no token and nothing about the user or the
