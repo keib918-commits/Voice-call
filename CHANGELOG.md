@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- README (English and Korean): a new section, "Why not just use a voice mode?", with a comparison table against
+  chat-app voice modes and push-to-talk dictation.
+
 ## 0.1.2
 
 - **Windows: the first call of an installed copy no longer hangs.** In 0.1.1 the first tool call (`/call`'s first

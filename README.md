@@ -20,6 +20,24 @@ Voice-call is an independent, hands-free voice add-on for Claude Code on Windows
 - **No API key needed.** Calls run on your Claude Code sign-in (use your subscription); phone calls stop if an API key is detected.
 - **Speech recognition on your PC.** Your voice becomes text on your own PC; an online voice service gets only the assistant's replies.
 
+## Why not just use a voice mode?
+
+A chat app's voice mode answers you, and the work is still yours to do. Dictation types your prompt, and you are still at the keyboard reading and steering. Voice-call puts a call on the Claude Code conversation in your project folder: you say it, it gets done, you hear the result.
+
+- **A voice mode talks. A call gets the work done.** A chat app's voice mode lives in the app's own chat, outside your project folder, so you carry the answer back to the keyboard yourself. A call here is attached to your own Claude Code conversation in your project folder. Say "run the tests and fix what fails" and that conversation edits the files, runs the commands and uses the tools and MCP servers it already has. The result comes back aloud. Tables and paths appear in the Claude Code chat.
+- **Dictation types your prompt. A call keeps going.** Push-to-talk dictation goes one way: you press, it types, then you read the screen and steer by hand. Voice-call is a two-way call with no key to press from `/call` until you say "end call". Hands full, or across the room from the keyboard, you ask how far the long job has got and give the next order while it still runs. Go quiet and the call stands by; say the assistant's name and it resumes.
+- **Your desk answers the phone.** On the way home and want the test run started? Call your PC from your phone, pick the project and say what to run. A Claude Code session starts in that project on your PC, and what it writes shows in the record under the call screen.
+
+| | Chat-app voice mode | Push-to-talk dictation | Voice-call |
+|---|---|---|---|
+| Where the work happens | In the app's own chat, outside your project folder | In your coding tool, after you check the text and send it | In your Claude Code conversation, in your project folder |
+| What comes back | A spoken answer | Your own words as typed text | The work itself: files edited, commands run, the result read aloud |
+| Hands on keyboard | Back at the keyboard to act on the answer | Needed to press, read and steer | No key to press from `/call` until "end call" |
+| While a long job runs | No job is running in your project | You watch the screen | Keep talking: ask how far it has got or give the next order |
+| From your phone | Reaches the app's chat, away from the project on your PC | Used at the keyboard | Your phone is the microphone and speaker for Claude Code on your PC, over your own private network |
+| Where your voice is processed | Depends on the app | Depends on the tool | On your own PC; an online voice service gets only the assistant's replies |
+| What you pay for | The app's plan | The tool's plan | Voice-call itself is free; calls use your Claude Code subscription's usage, with no API key |
+
 ## How it works
 
 Type `/call` in Claude Code: a call window shows both sides live, a Sonnet helper talks with you, and your conversation does the work (tables and paths appear in the Claude Code chat).
