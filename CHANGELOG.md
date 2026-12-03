@@ -2,8 +2,8 @@
 
 ## Unreleased
 
-- README (English and Korean): a new section, "Why not just use a voice mode?", with a comparison table against
-  chat-app voice modes and push-to-talk dictation.
+- README (English and Korean): a new section, "Not a voice mode. Not a remote desktop.", with a comparison table
+  against chat-app voice modes, push-to-talk dictation and remote desktop from a phone.
 
 ## 0.1.2
 

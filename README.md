@@ -20,23 +20,25 @@ Voice-call is an independent, hands-free voice add-on for Claude Code on Windows
 - **No API key needed.** Calls run on your Claude Code sign-in (use your subscription); phone calls stop if an API key is detected.
 - **Speech recognition on your PC.** Your voice becomes text on your own PC; an online voice service gets only the assistant's replies.
 
-## Why not just use a voice mode?
+## Not a voice mode. Not a remote desktop.
 
-A chat app's voice mode answers you, and the work is still yours to do. Dictation types your prompt, and you are still at the keyboard reading and steering. Voice-call puts a call on the Claude Code conversation in your project folder: you say it, it gets done, you hear the result.
+Voice-call does not put a bare model on the line. It calls Claude Code in your project folder, so what you control by voice is your development project itself: Claude Code edits the code, runs the tests and commands, and you hear the result. From outside, the same work is one phone call to your PC, with no remote desktop to pinch and type through on a small screen. And it is the Claude Code you already use, signed in with your own subscription, with no separate agent to configure and no API key.
 
-- **A voice mode talks. A call gets the work done.** A chat app's voice mode lives in the app's own chat, outside your project folder, so you carry the answer back to the keyboard yourself. A call here is attached to your own Claude Code conversation in your project folder. Say "run the tests and fix what fails" and that conversation edits the files, runs the commands and uses the tools and MCP servers it already has. The result comes back aloud. Tables and paths appear in the Claude Code chat.
-- **Dictation types your prompt. A call keeps going.** Push-to-talk dictation goes one way: you press, it types, then you read the screen and steer by hand. Voice-call is a two-way call with no key to press from `/call` until you say "end call". Hands full, or across the room from the keyboard, you ask how far the long job has got and give the next order while it still runs. Go quiet and the call stands by; say the assistant's name and it resumes.
-- **Your desk answers the phone.** On the way home and want the test run started? Call your PC from your phone, pick the project and say what to run. A Claude Code session starts in that project on your PC, and what it writes shows in the record under the call screen.
+- **Your project under voice control.** A chat-app voice mode gives you a model to chat with; a call here gives you your project to command. Say "run the tests and fix what fails" and your Claude Code conversation in the project folder edits the files, runs the commands and uses the tools and MCP servers it already has. The result is read aloud.
+- **From outside, a phone call replaces the remote desktop.** Remote desktop from a phone does reach your project, through a small screen: pinch and zoom, a touch keyboard, eyes on the display the whole time. Here your phone is the microphone and speaker for Claude Code on your PC. Pick the project, start the call, and a Claude Code session starts in that project on your PC. From then on there is nothing to type and no desktop to steer. Say the job and hear the result.
+- **It runs on the Claude Code you already have.** Voice-call calls your Claude Code as it is, signed in with your own subscription: the same project, the same tools and MCP servers. At your desk the call attaches to the conversation you already have open. No agent, model setup or account comes with it, and no API key is needed. Voice-call itself is free; calls use your subscription's usage.
+- **A two-way call, where dictation goes one way.** Push-to-talk dictation types your prompt and leaves the steering to your hands. After `/call` there is no key to press until you say "end call". A light helper holds the line while Claude Code works, so mid-job you ask how far it has got or give the next order.
 
-| | Chat-app voice mode | Push-to-talk dictation | Voice-call |
-|---|---|---|---|
-| Where the work happens | In the app's own chat, outside your project folder | In your coding tool, after you check the text and send it | In your Claude Code conversation, in your project folder |
-| What comes back | A spoken answer | Your own words as typed text | The work itself: files edited, commands run, the result read aloud |
-| Hands on keyboard | Back at the keyboard to act on the answer | Needed to press, read and steer | No key to press from `/call` until "end call" |
-| While a long job runs | No job is running in your project | You watch the screen | Keep talking: ask how far it has got or give the next order |
-| From your phone | Reaches the app's chat, away from the project on your PC | Used at the keyboard | Your phone is the microphone and speaker for Claude Code on your PC, over your own private network |
-| Where your voice is processed | Depends on the app | Depends on the tool | On your own PC; an online voice service gets only the assistant's replies |
-| What you pay for | The app's plan | The tool's plan | Voice-call itself is free; calls use your Claude Code subscription's usage, with no API key |
+| | Chat-app voice mode | Push-to-talk dictation | Remote desktop from a phone | Voice-call |
+|---|---|---|---|---|
+| What you reach | A model in the app's own chat | The prompt box of your coding tool | Your whole desktop, your project included | Claude Code in your project folder, with your files, commands, tools and MCP servers |
+| What it runs on | The app's own model, on the app's account | Text entry only; the work is done by whatever tool receives the text | Screen sharing only; the work is done by whatever is open on your PC | The Claude Code you already use, on your own subscription sign-in: same project, same tools and MCP servers |
+| What comes back | A spoken answer | Your own words as typed text | A picture of your screen to read | The work done: files edited, commands run, the result read aloud |
+| Hands and eyes | Back at the keyboard to act on the answer | Hands to press, eyes to read and steer | Touch keyboard, pinch and zoom, eyes on the display | No key to press from `/call` until "end call"; the result comes by ear |
+| While a long job runs | No job is running in your project | You watch the screen | You watch the small screen | Keep talking: ask how far it has got or give the next order |
+| From outside | Reaches the app's chat, away from the project on your PC | Used at the keyboard | Reaches your project, through a small screen | A call over your own private network: pick the project, say what to do, hear the result; the record shows under the call screen |
+| Where your voice is processed | Depends on the app | Depends on the tool | No voice involved | On your own PC; an online voice service gets only the assistant's replies |
+| What you pay for | The app's plan | The tool's plan | The remote desktop tool's terms | Voice-call itself is free; calls use your Claude Code subscription's usage, with no API key |
 
 ## How it works
 
