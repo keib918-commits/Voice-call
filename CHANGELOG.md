@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- README: 32-second demo of a real call (preview GIF; the video with sound is attached to the v0.1.2 release).
+
 - README (English and Korean): a new section, "Not a voice mode. Not a remote desktop.", with a comparison table
   against chat-app voice modes, push-to-talk dictation and remote desktop from a phone.
 

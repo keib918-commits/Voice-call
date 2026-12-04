@@ -10,6 +10,10 @@
 
 [설치](#설치) · [첫 통화](#첫-통화) · [폰 통화](#폰-통화) · [개인정보](#무엇이-pc-밖으로-나가는가) · [문서](#문서) · [자주 묻는 질문](#자주-묻는-질문)
 
+[![Voice-call 시연: 말로 시키자 Claude Code가 프로젝트 파일을 알려 주고 README 오탈자를 고칩니다](docs/media/demo.gif)](https://github.com/keib918-commits/Voice-call/releases/download/v0.1.2/voice-call-demo.mp4)
+
+*실제 통화 32초입니다. 누르면 소리가 있는 영상이 열립니다.*
+
 Voice-call은 Windows용 Claude Code에 붙여 쓰는 독립 음성 통화 도구입니다. 내가 말하면 Claude Code 대화가 일을 하고 답은 소리로 돌아옵니다. 한국어와 영어를 지원합니다.
 
 ## 왜 Voice-call인가

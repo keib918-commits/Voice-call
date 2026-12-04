@@ -10,6 +10,10 @@
 
 [Install](#install) · [First call](#first-call) · [Phone calls](#phone-calls) · [Privacy](#what-leaves-your-pc) · [Docs](#docs) · [FAQ](#faq)
 
+[![Voice-call demo: by voice, Claude Code lists the project files and fixes a typo in the README](docs/media/demo.gif)](https://github.com/keib918-commits/Voice-call/releases/download/v0.1.2/voice-call-demo.mp4)
+
+*A real call, 32 seconds. Click for the video with sound.*
+
 Voice-call is an independent, hands-free voice add-on for Claude Code on Windows: you speak, your Claude Code conversation works, and the answer comes back aloud. Korean and English.
 
 ## Why Voice-call
